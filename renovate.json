@@ -1,0 +1,14 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "labels": [
+    "renovate",
+    "dependencies"
+  ],
+  "rebaseWhen": "behind-base-branch",
+  "assignees": [
+    "kajkandeepan"
+  ]
+}
