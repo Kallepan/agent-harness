@@ -6,7 +6,7 @@
     "git@2.56.1",
     "glab@1.133.0",
     "kubectl@latest",
-    "talosctl@0.14.3",
+    "talosctl@1.14.7",
     "nodejs@22"
   ],
   "env": {
