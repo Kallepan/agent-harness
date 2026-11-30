@@ -18,7 +18,7 @@ You are running inside an isolated Devbox + Docker sandbox as the non-root `agen
 - **`ask`** (`Tab`): Strict read-only Q&A and CLI command generator.
 - **`gitlab-reviewer`** (`@gitlab-reviewer <MR-URL>`): Reviews MRs via GitLab MCP; confirms before posting comments.
 - **`debugger`** (`@debugger`): Read-only Kubernetes, Prometheus, and Loki investigation.
-- **Skills (`skills/`):** Load `gitlab-issue` when implementing a tracked GitLab issue.
+- **Skills (`skills/`):** `gitlab-issue` (issue-to-MR workflow), `talos-inspect` (read-only `talosctl`), `k8s-triage` (K8s + Grafana PromQL/LogQL), `tofu-plan` (safe IaC review).
 
 ## Syncing Repositories
 

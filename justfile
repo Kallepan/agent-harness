@@ -34,6 +34,10 @@ local *args:
 sync:
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- uv run /opt/harness/scripts/sync_repos.py
 
+# Run Python unit and schema validation tests inside the container
+test *args:
+    docker compose run --rm --entrypoint "" -v "$(pwd):/opt/harness/repo:ro" {{service}} devbox run --config /opt/harness -- uv run --no-project --with pytest --with jsonschema --with pyyaml pytest -c /opt/harness/repo/pyproject.toml -o cache_dir=/tmp/pytest_cache /opt/harness/repo/tests {{args}}
+
 # Run non-interactive smoke checks inside the built container
 verify:
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- opencode --version

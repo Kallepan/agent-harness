@@ -12,46 +12,11 @@ validate-harness:
   script:
     - |
       set -euo pipefail
-      echo "==> Checking shell script syntax"
-      for f in scripts/*.sh; do
-        bash -n "$f"
-        echo "BASH OK: $f"
-      done
+      echo "==> Installing test dependencies"
+      pip install --no-cache-dir -q pyyaml pytest jsonschema
 
-      echo "==> Checking Python script syntax"
-      python3 -c "
-      import ast, glob
-      for f in sorted(glob.glob('scripts/*.py')):
-          ast.parse(open(f, encoding='utf-8').read(), filename=f)
-          print(f'PYTHON OK: {f}')
-      "
-
-      echo "==> Checking JSON and TOML files"
-      python3 -c "
-      import json, pathlib, tomllib
-      for p in ['devbox.json', 'agent/opencode.json', 'agent/mcp-observability.example.json']:
-          json.loads(pathlib.Path(p).read_text(encoding='utf-8'))
-          print(f'JSON OK: {p}')
-      for p in ['agent/kubernetes-mcp.toml']:
-          tomllib.loads(pathlib.Path(p).read_text(encoding='utf-8'))
-          print(f'TOML OK: {p}')
-      "
-
-      echo "==> Checking YAML files and agent/skill frontmatter"
-      pip install --no-cache-dir -q pyyaml
-      python3 -c "
-      import glob, pathlib, yaml
-      for p in ['docker-compose.yml', 'repos.yaml', '.gitlab-ci.yml']:
-          yaml.safe_load(pathlib.Path(p).read_text(encoding='utf-8'))
-          print(f'YAML OK: {p}')
-      for p in sorted(glob.glob('agent/agents/*.md') + glob.glob('agent/skills/*/SKILL.md')):
-          text = pathlib.Path(p).read_text(encoding='utf-8')
-          assert text.startswith('---\n'), f'Missing YAML frontmatter in {p}'
-          fm = text.split('---\n', 2)[1]
-          data = yaml.safe_load(fm)
-          assert isinstance(data, dict) and data.get('description'), f'Invalid frontmatter in {p}'
-          print(f'FRONTMATTER OK: {p}')
-      "
+      echo "==> Running pytest (unit, config, and OpenCode v2 JSON schema validation)"
+      pytest -v
 
       echo "==> Checking no secret files are committed"
       for forbidden in .env kubeconfig talosconfig; do

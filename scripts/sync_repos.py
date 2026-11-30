@@ -83,7 +83,7 @@ def normalize_host(raw_host: str) -> str:
 def validate_rel_path(value: str, label: str) -> str:
     cleaned = value.strip().strip("/")
     parts = Path(cleaned).parts
-    if not cleaned or cleaned.startswith("/") or "\\" in cleaned or any(p in {".", ".."} for p in parts):
+    if not cleaned or not parts or cleaned.startswith("/") or "\\" in cleaned or any(p in {".", ".."} for p in parts):
         raise ValueError(f"Invalid {label}: {value!r}")
     return cleaned
 
