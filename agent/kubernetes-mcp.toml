@@ -1,0 +1,3 @@
+# Read-only configuration for kubernetes-mcp-server
+read_only = true
+disable_destructive = true

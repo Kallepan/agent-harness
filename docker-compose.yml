@@ -1,0 +1,58 @@
+services:
+  opencode-sandbox:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        AGENT_UID: "${AGENT_UID:-1000}"
+        AGENT_GID: "${AGENT_GID:-1000}"
+    image: opencode-agent-harness:latest
+    container_name: opencode-agent-harness
+    stdin_open: true
+    tty: true
+    working_dir: /workspace
+    ports:
+      - "127.0.0.1:19876:19877"
+    entrypoint: ["devbox", "run", "--config", "/opt/harness", "--", "/opt/harness/scripts/entrypoint.sh"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOME: /home/agent
+      KUBECONFIG: /home/agent/.kube/config
+      TALOSCONFIG: /home/agent/.talos/config
+      GRAFANA_URL: "${GRAFANA_URL:-https://grafana.svc.home.arpa}"
+      OPENCODE_CONFIG_DIR: /home/agent/.config/opencode
+      OPENCODE_CONFIG: /home/agent/.config/opencode/opencode.json
+      SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
+      GIT_SSL_CAINFO: /etc/ssl/certs/ca-certificates.crt
+      CURL_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
+      REQUESTS_CA_BUNDLE: /etc/ssl/certs/ca-certificates.crt
+      NODE_EXTRA_CA_CERTS: /etc/ssl/certs/ca-certificates.crt
+    volumes:
+      # Isolated read-write workspace
+      - "${HOME}/.agent-sandbox/workspace:/workspace:rw"
+      # Read-only OpenCode config files & dirs (leaving ~/.config/opencode writable for v2 service.json)
+      - "./agent/opencode.json:/home/agent/.config/opencode/opencode.json:ro"
+      - "./agent/AGENTS.md:/home/agent/.config/opencode/AGENTS.md:ro"
+      - "./agent/kubernetes-mcp.toml:/home/agent/.config/opencode/kubernetes-mcp.toml:ro"
+      - "./agent/agents:/home/agent/.config/opencode/agents:ro"
+      - "./agent/skills:/home/agent/.config/opencode/skills:ro"
+      - "./scripts:/opt/harness/scripts:ro"
+      - "./repos.yaml:/opt/harness/repos.yaml:ro"
+      # Strictly isolated read-only credentials (never mount host ~/.ssh, ~/.kube, or ~/.talos)
+      - "${HOME}/.agent-sandbox/secrets:/home/agent/.secrets:ro"
+      - "${HOME}/.agent-sandbox/kubeconfig:/home/agent/.kube/config:ro"
+      - "${HOME}/.agent-sandbox/talosconfig:/home/agent/.talos/config:ro"
+      - "${HOME}/.agent-sandbox/ssh:/home/agent/.ssh:ro"
+      # Persist OpenCode session state & provider auth inside Docker volumes
+      - "opencode-data:/home/agent/.local/share/opencode"
+      - "opencode-state:/home/agent/.local/state/opencode"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  opencode-data:
+  opencode-state:

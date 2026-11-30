@@ -1,0 +1,24 @@
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*pat*
+kubeconfig
+talosconfig*
+
+# Devbox local state
+.devbox/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

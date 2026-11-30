@@ -1,0 +1,17 @@
+# Repository manifest for scripts/sync_repos.py
+# Supports literal paths, direct group wildcards (`<group>/*`),
+# and recursive group wildcards (`<group>/**`).
+
+gitlab_host: gitlab.svc.home.arpa
+
+# Optional list of `path_with_namespace` projects to skip during wildcard expansion:
+# exclude:
+#   - homelab/old-experiment
+
+repos:
+  - catalog/**
+  - homelab/**
+  - infrastructure/containers/**
+  - path: administration/homelab
+    name: homelab-administration
+    branch: main

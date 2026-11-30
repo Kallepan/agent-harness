@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.14.2/.schema/devbox.schema.json",
+  "packages": [
+    "python@3.12",
+    "uv@latest",
+    "git@latest",
+    "glab@latest",
+    "kubectl@latest",
+    "talosctl@latest",
+    "nodejs@22"
+  ],
+  "env": {
+    "UV_CACHE_DIR": "/home/agent/.cache/uv",
+    "NPM_CONFIG_PREFIX": "/home/agent/.npm-global",
+    "VENV_DIR": "/home/agent/.venv",
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "shell": {
+    "scripts": {
+      "sync-repos": "uv run /opt/harness/scripts/sync_repos.py"
+    }
+  }
+}
