@@ -1,11 +1,11 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.14.2/.schema/devbox.schema.json",
   "packages": [
-    "python@3.15",
+    "python@3.12",
     "uv@0.13.9",
     "git@2.56.1",
     "glab@1.133.0",
-    "kubectl@latest",
+    "kubectl@1.37.2",
     "talosctl@1.14.7",
     "nodejs@22"
   ],
