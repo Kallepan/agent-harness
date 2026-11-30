@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import ast
+import json
+import os
+import ssl
+import subprocess
+import tomllib
+import urllib.request
+from pathlib import Path
+
+import pytest
+import yaml
+from jsonschema import Draft202012Validator
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+OPENCODE_SCHEMA_URL = "https://opencode.ai/config.json"
+
+
+@pytest.fixture(scope="session")
+def opencode_schema() -> dict:
+    ssl_ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
+    req = urllib.request.Request(
+        OPENCODE_SCHEMA_URL,
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "opencode-harness-tests/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, context=ssl_ctx, timeout=15) as resp:
+        schema = json.loads(resp.read().decode("utf-8"))
+    Draft202012Validator.check_schema(schema)
+    return schema
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    [
+        "devbox.json",
+        "agent/opencode.json",
+        "agent/mcp-observability.example.json",
+    ],
+)
+def test_json_files_are_valid(rel_path: str) -> None:
+    data = json.loads((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    [
+        "agent/opencode.json",
+        "agent/mcp-observability.example.json",
+    ],
+)
+def test_opencode_configs_match_v2_json_schema(rel_path: str, opencode_schema: dict) -> None:
+    validator = Draft202012Validator(opencode_schema)
+
+    cfg = json.loads((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
+    errors = sorted(validator.iter_errors(cfg), key=lambda e: list(e.path))
+    assert not errors, "\n".join(f"{list(e.path)}: {e.message}" for e in errors)
+
+    # Also reject any top-level keys marked deprecated in the live schema
+    top_props = opencode_schema.get("properties", {})
+    for key in cfg:
+        assert not top_props.get(key, {}).get("deprecated", False), (
+            f"{rel_path} uses deprecated top-level key '{key}'"
+        )
+
+
+def test_opencode_config_uses_v2_schema() -> None:
+    cfg = json.loads((REPO_ROOT / "agent" / "opencode.json").read_text(encoding="utf-8"))
+    assert cfg["default_agent"] == "coordinator"
+    assert "permission" not in cfg, "Deprecated v1 'permission' key should not be used"
+    assert isinstance(cfg.get("permissions"), list)
+    assert "servers" in cfg.get("mcp", {}), "MCP servers must be nested under mcp.servers in v2"
+
+    for name, server in cfg["mcp"]["servers"].items():
+        assert "enabled" not in server, f"MCP server '{name}' uses deprecated 'enabled' instead of 'disabled'"
+
+
+def test_kubernetes_mcp_toml_is_read_only() -> None:
+    cfg = tomllib.loads((REPO_ROOT / "agent" / "kubernetes-mcp.toml").read_text(encoding="utf-8"))
+    assert cfg.get("read_only") is True
+    assert cfg.get("disable_destructive") is True
+
+
+@pytest.mark.parametrize("rel_path", ["docker-compose.yml", "repos.yaml", ".gitlab-ci.yml"])
+def test_yaml_files_are_valid(rel_path: str) -> None:
+    data = yaml.safe_load((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
+    assert isinstance(data, dict)
+
+
+def test_agent_and_skill_frontmatter() -> None:
+    agent_files = sorted((REPO_ROOT / "agent" / "agents").glob("*.md"))
+    skill_files = sorted((REPO_ROOT / "agent" / "skills").glob("*/SKILL.md"))
+    assert agent_files, "Expected at least one agent definition"
+    assert skill_files, "Expected at least one skill definition"
+
+    for path in agent_files:
+        text = path.read_text(encoding="utf-8")
+        assert text.startswith("---\n"), f"Missing frontmatter in {path}"
+        fm = yaml.safe_load(text.split("---\n", 2)[1])
+        assert isinstance(fm, dict)
+        assert fm.get("description"), f"Missing description in {path}"
+        assert fm.get("mode") in {"primary", "subagent", "all"}, f"Invalid mode in {path}"
+
+    for path in skill_files:
+        text = path.read_text(encoding="utf-8")
+        assert text.startswith("---\n"), f"Missing frontmatter in {path}"
+        fm = yaml.safe_load(text.split("---\n", 2)[1])
+        assert isinstance(fm, dict)
+        assert fm.get("name"), f"Missing name in {path}"
+        assert fm.get("description"), f"Missing description in {path}"
+
+
+def test_python_scripts_parse_cleanly() -> None:
+    scripts = sorted((REPO_ROOT / "scripts").glob("*.py"))
+    assert scripts
+    for script in scripts:
+        ast.parse(script.read_text(encoding="utf-8"), filename=str(script))
+
+
+def test_shell_scripts_syntax() -> None:
+    scripts = sorted((REPO_ROOT / "scripts").glob("*.sh"))
+    assert scripts
+    for script in scripts:
+        result = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, check=False)
+        assert result.returncode == 0, f"bash -n failed for {script}: {result.stderr}"
