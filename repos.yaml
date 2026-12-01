@@ -4,6 +4,15 @@
 
 gitlab_host: gitlab.svc.home.arpa
 
+# GitLab usernames to add after the coordinator creates a draft MR.
+# Example: default_assignees: [alice, bob]
+default_assignees:
+  - kajkandeepan
+
+# GitLab usernames to request review from after creating a draft MR.
+# Example: default_reviewers: [alice, bob]
+default_reviewers: []
+
 # Set to false to fetch without updating the local main branch:
 # sync_main: false
 

@@ -33,8 +33,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 DEFAULT_CONFIG_PATH = Path(os.environ.get("HARNESS_REPOS_FILE", "/home/agent/repos.yaml"))
 DEFAULT_TOKEN_PATH = Path(os.environ.get("GITLAB_PAT_FILE", "/home/agent/.secrets/gitlab-pat"))
 DEFAULT_WORKSPACE_DIR = Path(os.environ.get("HARNESS_WORKSPACE_DIR", "/workspace"))
@@ -122,6 +120,8 @@ def parse_raw_entry(entry: Any) -> RawEntry:
 
 
 def load_config(config_path: Path) -> tuple[str, list[RawEntry], set[str], bool]:
+    import yaml
+
     if not config_path.is_file():
         raise FileNotFoundError(f"Config file not found: {config_path}")
 

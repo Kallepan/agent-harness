@@ -7,6 +7,7 @@
     "glab@1.133.0",
     "kubectl@1.37.2",
     "talosctl@1.14.7",
+    "opentofu@1.13.10",
     "nodejs@22"
   ],
   "env": {

@@ -13,6 +13,8 @@ validate-harness:
     - |
       set -euo pipefail
       echo "==> Installing test dependencies"
+      apt-get update -qq
+      apt-get install -y --no-install-recommends git nodejs
       pip install --no-cache-dir -q pyyaml pytest jsonschema
 
       echo "==> Running pytest (unit, config, and OpenCode v2 JSON schema validation)"

@@ -1,0 +1,323 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "git_workflow.py"
+
+
+def git(path, *args):
+    return subprocess.check_output(["git", "-C", str(path), *args], text=True).strip()
+
+
+@pytest.fixture
+def sandbox(tmp_path, monkeypatch):
+    for key in os.environ.copy():
+        if key.startswith(("GIT_", "HARNESS_GIT_")):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    root = tmp_path / "workflow root"
+    repo = tmp_path / "original checkout"
+    remote = tmp_path / "bare remote.git"
+    git(tmp_path, "init", "--bare", "--initial-branch=trunk", str(remote))
+    git(tmp_path, "init", "--initial-branch=trunk", str(repo))
+    git(repo, "config", "user.name", "Workflow Test")
+    git(repo, "config", "user.email", "test@example.invalid")
+    (repo / "app.txt").write_text("original\n")
+    git(repo, "add", "app.txt")
+    git(repo, "commit", "-m", "initial")
+    git(repo, "remote", "add", "origin", str(remote))
+    git(repo, "push", "origin", "trunk")
+
+    def run(*args, ok=True, use_root=root, cwd=None):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--root", str(use_root), *map(str, args)],
+            text=True, capture_output=True, check=False, cwd=cwd,
+        )
+        data = json.loads(result.stdout)
+        assert data["ok"] is ok, data
+        assert result.returncode == (0 if ok else 1)
+        return data
+
+    return repo, remote, root, run
+
+
+def start(sandbox, branch="feat/add-cache", **kwargs):
+    repo, _, _, run = sandbox
+    return run("start", "--repo", repo, "--branch", branch, **kwargs)
+
+
+def check(run, workflow, code="pass", *paths, ok=True):
+    paths = [arg for path in (paths or ("app.txt",)) for arg in ("--path", path)]
+    return run("validate", workflow, *paths, "--check", json.dumps([sys.executable, "-c", code]), ok=ok)
+
+
+@pytest.mark.parametrize("branch", ["feature/not-allowed", "fix/Upper", "chore/a--b", "feat/a/b", "main", "master"])
+def test_invalid_branch(sandbox, branch):
+    assert "branch" in start(sandbox, branch, ok=False)["error"]
+
+
+def test_latest_default_and_dirty_original_preserved(sandbox, tmp_path):
+    repo, remote, _, _ = sandbox
+    old = git(repo, "rev-parse", "HEAD")
+    other = tmp_path / "other"
+    git(tmp_path, "clone", str(remote), str(other))
+    git(other, "-c", "user.name=Other", "-c", "user.email=other@example.invalid",
+        "commit", "--allow-empty", "-m", "remote update")
+    git(other, "push")
+    (repo / "app.txt").write_text("staged\n")
+    git(repo, "add", "app.txt")
+    (repo / "app.txt").write_text("unstaged\n")
+    (repo / "untracked").write_text("retain\n")
+    before = git(repo, "status", "--porcelain")
+    task = start(sandbox)
+    assert task["base_branch"] == task["default_branch"] == "trunk"
+    assert task["base_sha"] == git(other, "rev-parse", "HEAD")
+    tree = Path(task["worktree"])
+    assert tree.is_absolute() and not tree.is_relative_to(repo)
+    assert git(tree, "branch", "--show-current") == task["task_branch"]
+    assert (tree / "app.txt").read_text() == "original\n"
+    assert git(repo, "rev-parse", "HEAD") == old
+    assert git(repo, "status", "--porcelain") == before
+    assert git(repo, "show", ":app.txt") == "staged"
+    assert (repo / "app.txt").read_text() == "unstaged\n"
+    assert (repo / "untracked").read_text() == "retain\n"
+
+
+def test_explicit_base_and_remote(sandbox, monkeypatch):
+    repo, remote, _, run = sandbox
+    git(repo, "remote", "add", "upstream", str(remote))
+    git(repo, "push", "upstream", "trunk:stable")
+    monkeypatch.setenv("HARNESS_GIT_REMOTE", "upstream")
+    monkeypatch.setenv("HARNESS_GIT_BASE", "stable")  # Removed setting must have no effect.
+    assert start(sandbox)["base_branch"] == "trunk"
+    task = run("start", "--repo", repo, "--branch", "fix/cache", "--base", "stable")
+    assert (task["base_branch"], task["default_branch"], task["remote"]) == ("stable", "trunk", "upstream")
+
+
+def test_collisions(sandbox):
+    repo, _, _, run = sandbox
+    git(repo, "branch", "fix/local")
+    assert "Local" in start(sandbox, "fix/local", ok=False)["error"]
+    git(repo, "push", "origin", "trunk:fix/remote")
+    assert "Remote" in start(sandbox, "fix/remote", ok=False)["error"]
+    task = start(sandbox)
+    assert "Worktree" in start(sandbox, ok=False)["error"]
+    assert "outside" in run("start", "--repo", repo, "--branch", "fix/cache",
+                            use_root=repo / "inside", ok=False)["error"]
+    assert run("list")["workflows"][0]["workflow_id"] == task["workflow_id"]
+
+
+def test_concurrent_isolation(sandbox):
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        one, two = pool.map(lambda branch: start(sandbox, branch), ["fix/one", "fix/two"])
+    assert one["worktree"] != two["worktree"]
+    assert one["workflow_id"] != two["workflow_id"]
+    assert one["base_sha"] == two["base_sha"]
+
+
+def test_default_branch_is_protected(sandbox):
+    _, remote, _, run = sandbox
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    (Path(task["worktree"]) / "app.txt").write_text("new\n")
+    check(run, workflow)
+    git(remote, "branch", task["task_branch"], "trunk")
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/" + task["task_branch"])
+    assert "protected" in run("commit", workflow, "--message", "feat: change", ok=False)["error"]
+
+
+def test_commit_and_push(sandbox):
+    _, _, _, run = sandbox
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    (Path(task["worktree"]) / "app.txt").write_text("new\n")
+    check(run, workflow)
+    commit = run("commit", workflow, "--message", "feat: change")["commit_sha"]
+    assert run("push", workflow)["pushed_sha"] == commit
+
+
+def test_commit_uses_git_identity_from_environment(sandbox, monkeypatch):
+    repo, _, _, run = sandbox
+    identity = {
+        "GIT_AUTHOR_NAME": "Agent Author",
+        "GIT_AUTHOR_EMAIL": "author@example.invalid",
+        "GIT_COMMITTER_NAME": "Agent Committer",
+        "GIT_COMMITTER_EMAIL": "committer@example.invalid",
+    }
+    for key, value in identity.items():
+        monkeypatch.setenv(key, value)
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    tree = Path(task["worktree"])
+    (tree / "app.txt").write_text("new\n")
+    check(run, workflow)
+    commit = run("commit", workflow, "--message", "feat: change")["commit_sha"]
+
+    assert git(tree, "show", "-s", "--format=%an%n%ae%n%cn%n%ce", commit).splitlines() == list(identity.values())
+    assert git(repo, "config", "--local", "user.name") == "Workflow Test"
+    assert git(repo, "config", "--local", "user.email") == "test@example.invalid"
+
+
+def test_failed_validation_and_empty_prevent_publishing(sandbox):
+    _, _, _, run = sandbox
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    assert "no empty" in check(run, workflow, ok=False)["error"]
+    tree = Path(task["worktree"])
+    (tree / "app.txt").write_text("candidate\n")
+    check(run, workflow)
+    assert "failed" in check(run, workflow, "raise SystemExit(3)", ok=False)["error"]
+    assert "validation" in run("commit", workflow, "--message", "feat: change", ok=False)["error"]
+    run("push", workflow, ok=False)
+    check(run, workflow, f"from pathlib import Path; assert Path.cwd() == Path({str(tree)!r})")
+    (tree / "app.txt").write_text("unreviewed\n")
+    assert "changed" in run("commit", workflow, "--message", "feat: change", ok=False)["error"]
+
+
+def test_hook_detached_push_and_cleanup(sandbox):
+    repo, remote, _, run = sandbox
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    tree = Path(task["worktree"])
+    (tree / "app.txt").write_text("new\n")
+    assert "local files" in run("cleanup", workflow, ok=False)["error"]
+    check(run, workflow)
+    hook = repo / ".git/hooks/pre-commit"
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o700)
+    run("commit", workflow, "--message", "feat: add cache", ok=False)
+    hook.unlink()
+    commit = run("commit", workflow, "--message", "feat: add cache")["commit_sha"]
+    assert "unpushed" in run("cleanup", workflow, ok=False)["error"]
+    git(tree, "checkout", "--detach")
+    run("push", workflow, ok=False)
+    git(tree, "checkout", task["task_branch"])
+    monkeypatch_path = repo / ".git/hooks/pre-push"
+    monkeypatch_path.write_text("#!/bin/sh\nexit 1\n")
+    monkeypatch_path.chmod(0o700)
+    run("push", workflow, ok=False)
+    monkeypatch_path.unlink()
+    git(repo, "tag", "-a", "not-published", "-m", "tag", commit)
+    git(repo, "config", "remote.origin.mirror", "true")
+    git(repo, "config", "push.followTags", "true")
+    assert run("push", workflow)["pushed_sha"] == commit
+    assert run("push", workflow)["pushed_sha"] == commit  # interrupted/repeated push
+    assert git(tree, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/" + task["task_branch"]
+    assert git(remote, "for-each-ref", "--format=%(refname)") == f"refs/heads/{task['task_branch']}\nrefs/heads/trunk"
+    status = run("status", workflow, "--remote-check")
+    assert status["remote_sha"] == commit and status["target_exists"]
+    assert run("cleanup", workflow)["phase"] == "cleaned"
+    assert not tree.exists()
+    assert git(repo, "rev-parse", task["task_branch"]) == commit
+
+
+def test_reject_remote_collision_and_unrelated_index(sandbox):
+    repo, _, _, run = sandbox
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    tree = Path(task["worktree"])
+    (tree / "app.txt").write_text("new\n")
+    (tree / "unrelated").write_text("don't stage\n")
+    git(tree, "add", "unrelated")
+    assert "unrelated" in check(run, workflow, ok=False)["error"]
+    git(tree, "restore", "--staged", "--", "unrelated")
+    (tree / "unrelated").unlink()
+    check(run, workflow)
+    run("commit", workflow, "--message", "feat: add cache")
+    git(repo, "push", "origin", "trunk:" + task["task_branch"])
+    assert "different commit" in run("push", workflow, ok=False)["error"]
+
+
+def test_interrupted_commit(sandbox):
+    _, remote, root, run = sandbox
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    tree = Path(task["worktree"])
+    (tree / "app.txt").write_text("new\n")
+    check(run, workflow)
+    assert "Conventional Commit" in run("commit", workflow, "--message", "fix: wrong type", ok=False)["error"]
+    commit = run("commit", workflow, "--message", "feat: add cache")["commit_sha"]
+    record = root / "records" / f"{workflow}.json"
+    state = json.loads(record.read_text())
+    del state["commit_sha"]  # Simulate termination just after Git committed.
+    record.write_text(json.dumps(state))
+    assert run("status", workflow)["commit_sha"] == commit
+    git(remote, "branch", task["task_branch"], "trunk")
+    git(remote, "symbolic-ref", "HEAD", "refs/heads/" + task["task_branch"])
+    assert "protected" in run("push", workflow, ok=False)["error"]
+
+
+def test_cleanup_refuses_ignored_files(sandbox):
+    repo, _, _, run = sandbox
+    (repo / ".git/info/exclude").write_text("local.cache\n")
+    task = start(sandbox)
+    tree = Path(task["worktree"])
+    (tree / "local.cache").write_text("keep\n")
+    assert "local files" in run("cleanup", task["workflow_id"], ok=False)["error"]
+    assert (tree / "local.cache").read_text() == "keep\n"
+
+
+def test_same_slug_in_separate_repositories(sandbox, tmp_path):
+    repo, remote, _, run = sandbox
+    fork = tmp_path / "independent-remote.git"
+    other = tmp_path / "independent-checkout"
+    git(repo, "clone", "--bare", str(remote), str(fork))
+    git(repo, "clone", str(fork), str(other))
+    one = start(sandbox)
+    two = run("start", "--repo", other, "--branch", one["task_branch"])
+    assert one["worktree"] != two["worktree"]
+    assert one["repository"] != two["repository"]
+    assert one["base_sha"] == two["base_sha"]
+
+
+def test_sensitive_candidate_rejected(sandbox):
+    _, _, _, run = sandbox
+    task = start(sandbox)
+    tree = Path(task["worktree"])
+    (tree / ".env").write_text("DEMO=placeholder\n")
+    assert "Sensitive" in check(run, task["workflow_id"], "pass", ".env", ok=False)["error"]
+    (tree / "app.txt").write_text("-----BEGIN TEST PRIVATE KEY-----\nplaceholder\n")
+    assert "Potential private key" in check(run, task["workflow_id"], ok=False)["error"]
+
+
+def test_verify_location_checks_cwd_branch_and_does_not_change_records(sandbox):
+    repo, _, root, run = sandbox
+    task = start(sandbox)
+    workflow = task["workflow_id"]
+    tree = Path(task["worktree"])
+    records = root / "records"
+    record = records / f"{workflow}.json"
+    # Simulate an interrupted start. Normal status would recover the record;
+    # the implementer's location probe must not.
+    record.write_text(json.dumps({**json.loads(record.read_text()), "phase": "starting"}))
+    before = record.read_bytes()
+    assert "Current directory" in run("status", workflow, "--verify-location", cwd=repo, ok=False)["error"]
+    subdir = tree / "src"
+    subdir.mkdir()
+    assert "Current directory" in run("status", workflow, "--verify-location", cwd=subdir, ok=False)["error"]
+    assert run("status", workflow, "--verify-location", cwd=tree) == {
+        "ok": True, "workflow_id": workflow, "worktree": str(tree),
+        "task_branch": task["task_branch"], "head_sha": task["base_sha"],
+    }
+    assert record.read_bytes() == before
+    assert not (records / f"{workflow}.lock").exists()
+    git(tree, "checkout", "--detach")
+    assert not run("status", workflow, "--verify-location", cwd=tree, ok=False)["ok"]
+
+
+def test_validate_checks_whitespace_in_new_files(sandbox):
+    _, _, _, run = sandbox
+    task = start(sandbox)
+    file = Path(task["worktree"]) / "test.tf"
+    file.write_text("# trailing whitespace \n")
+    assert "Git diff failed" in check(run, task["workflow_id"], "pass", "test.tf", ok=False)["error"]
+    file.write_text("# clean\n")
+    assert check(run, task["workflow_id"], "pass", "test.tf")["validation"]["checks"]

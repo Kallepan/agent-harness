@@ -129,7 +129,7 @@ def test_agent_and_skill_frontmatter() -> None:
 
 
 def test_python_scripts_parse_cleanly() -> None:
-    scripts = sorted((REPO_ROOT / "scripts").glob("*.py"))
+    scripts = sorted((REPO_ROOT / "scripts").rglob("*.py"))
     assert scripts
     for script in scripts:
         ast.parse(script.read_text(encoding="utf-8"), filename=str(script))
@@ -148,6 +148,50 @@ def test_gitlab_reviewer_inspects_ci_before_presenting_a_verdict() -> None:
     assert "never as proof that the current revision passes" in inspection
     assert "without waiting or treating missing evidence as a pass" in inspection
     assert prompt.index("**CI assessment:**") < prompt.index("**Confirm Before Posting:**")
+
+
+def test_coordinator_workflow_wiring() -> None:
+    agent = REPO_ROOT / "agent"
+    coordinator = (agent / "agents/coordinator.md").read_text()
+    implementer = (agent / "agents/implementer.md").read_text()
+    skill = (agent / "skills/git-workflow/SKILL.md").read_text()
+    assert "invoke `skill` with ID `git-workflow`" in coordinator
+    assert "using `subagent`" in coordinator
+    assert "opencode.session_move" in skill
+    assert "status <workflow-id> --verify-location" in implementer
+    assert "without** a `workdir` override" in implementer
+    assert "Do not run `find`" in implementer
+    assert "including new files" in skill
+    frontmatter = yaml.safe_load(implementer.split("---\n", 2)[1])
+    assert {"action": "gitlab_*", "resource": "*", "effect": "deny"} in frontmatter["permissions"]
+    compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())
+    env = compose["services"]["opencode-sandbox"]["environment"]
+    assert env["HARNESS_GIT_WORKFLOW"] == "/home/agent/scripts/git_workflow.py"
+    assert 'HARNESS_GIT_WORKFLOW="${SCRIPT_DIR}/git_workflow.py"' in (
+        REPO_ROOT / "scripts/run_local.sh"
+    ).read_text()
+
+
+def test_workflow_permissions_are_scoped_to_the_launcher_helper() -> None:
+    config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
+    agents = config["agents"]
+    helper = "{env:HARNESS_GIT_WORKFLOW}"
+    command = f"python3 {helper}"
+    shell_allows = lambda agent: {
+        rule["resource"] for rule in agents[agent]["permissions"]
+        if rule["action"] == "shell" and rule["effect"] == "allow"
+    }
+    assert shell_allows("coordinator") == {
+        "printenv HARNESS_GIT_WORKFLOW", f"{command} list",
+        *(f"{command} {operation} *" for operation in ("start", "status", "commit", "push")),
+    }
+    assert shell_allows("implementer") == {f"{command} status {'?' * 32} --verify-location"}
+    external = [rule for rule in agents["implementer"]["permissions"]
+                if rule["action"] == "external_directory"]
+    assert external == [
+        {"action": "external_directory", "resource": "*", "effect": "deny"},
+        {"action": "external_directory", "resource": helper, "effect": "allow"},
+    ]
 
 
 def test_shell_scripts_syntax() -> None:

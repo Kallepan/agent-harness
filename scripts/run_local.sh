@@ -16,6 +16,7 @@ fi
 
 export OPENCODE_CONFIG_DIR="${REPO_ROOT}/agent"
 export OPENCODE_CONFIG="${REPO_ROOT}/agent/opencode.json"
+export HARNESS_GIT_WORKFLOW="${SCRIPT_DIR}/git_workflow.py"
 
 if ! command -v opencode >/dev/null 2>&1; then
   echo "[error] 'opencode' is not installed on your PATH." >&2

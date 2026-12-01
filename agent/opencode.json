@@ -13,6 +13,26 @@
       "effect": "ask"
     }
   ],
+  "agents": {
+    "coordinator": {
+      "permissions": [
+        { "action": "shell", "resource": "printenv HARNESS_GIT_WORKFLOW", "effect": "allow" },
+        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} start *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} list", "effect": "allow" },
+        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} status *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} commit *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} push *", "effect": "allow" }
+      ]
+    },
+    "implementer": {
+      "permissions": [
+        { "action": "external_directory", "resource": "*", "effect": "deny" },
+        { "action": "external_directory", "resource": "{env:HARNESS_GIT_WORKFLOW}", "effect": "allow" },
+        { "action": "edit", "resource": "{env:HARNESS_GIT_WORKFLOW}", "effect": "deny" },
+        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} status ???????????????????????????????? --verify-location", "effect": "allow" }
+      ]
+    }
+  },
   "mcp": {
     "servers": {
       "gitlab": {
