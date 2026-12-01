@@ -1,4 +1,5 @@
 # Task runner for the OpenCode Agentic Coding Harness
+set shell := ["bash", "-euo", "pipefail", "-c"]
 set dotenv-load := false
 
 service := "opencode-sandbox"
@@ -14,10 +15,6 @@ init:
 # Build the OpenCode sandbox container image
 build:
     docker compose build
-
-# Rebuild the container image without Docker layer cache
-rebuild:
-    docker compose build --no-cache
 
 # Start OpenCode interactively inside the isolated Docker + Devbox sandbox
 start *args:

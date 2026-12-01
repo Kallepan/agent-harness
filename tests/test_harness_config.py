@@ -121,6 +121,21 @@ def test_python_scripts_parse_cleanly() -> None:
         ast.parse(script.read_text(encoding="utf-8"), filename=str(script))
 
 
+def test_gitlab_reviewer_inspects_ci_before_presenting_a_verdict() -> None:
+    prompt = (REPO_ROOT / "agent" / "agents" / "gitlab-reviewer.md").read_text(
+        encoding="utf-8"
+    )
+    inspection = prompt.split("**Inspect CI via GitLab MCP:**", 1)[1].split(
+        "**Review Thoroughly:**", 1
+    )[0]
+    assert 'include: ["pipelines"]' in inspection
+    assert 'include: ["jobs"]' in inspection
+    assert 'include: ["log"]' in inspection
+    assert "never as proof that the current revision passes" in inspection
+    assert "without waiting or treating missing evidence as a pass" in inspection
+    assert prompt.index("**CI assessment:**") < prompt.index("**Confirm Before Posting:**")
+
+
 def test_shell_scripts_syntax() -> None:
     scripts = sorted((REPO_ROOT / "scripts").glob("*.sh"))
     assert scripts

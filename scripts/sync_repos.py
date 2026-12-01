@@ -14,7 +14,8 @@ Supports literal project paths as well as GitLab group wildcards:
 Uses `glab api --paginate` for group expansion and `glab repo clone` to clone
 missing repositories into `/workspace/<path_with_namespace>` (unless an explicit
 `name:` override is provided on a literal entry), then runs `git fetch --all --prune`
-on existing repositories. Authenticates via `GITLAB_TOKEN` / `GIT_CONFIG_*`
+ on existing repositories. By default, also fast-forwards local `main` from
+ `origin/main` when safe. Authenticates via `GITLAB_TOKEN` / `GIT_CONFIG_*`
 environment variables so tokens never leak into CLI args, logs, or `.git/config`.
 """
 
@@ -120,7 +121,7 @@ def parse_raw_entry(entry: Any) -> RawEntry:
     return parsed
 
 
-def load_config(config_path: Path) -> tuple[str, list[RawEntry], set[str]]:
+def load_config(config_path: Path) -> tuple[str, list[RawEntry], set[str], bool]:
     if not config_path.is_file():
         raise FileNotFoundError(f"Config file not found: {config_path}")
 
@@ -136,6 +137,10 @@ def load_config(config_path: Path) -> tuple[str, list[RawEntry], set[str]]:
         raise ValueError("Missing or invalid 'gitlab_host' in repos.yaml (or GITLAB_HOST env)")
     host = normalize_host(raw_host)
 
+    sync_main = data.get("sync_main", True)
+    if not isinstance(sync_main, bool):
+        raise ValueError("'sync_main' must be a boolean in repos.yaml")
+
     raw_exclude = data.get("exclude") or []
     if not isinstance(raw_exclude, list) or not all(isinstance(x, str) for x in raw_exclude):
         raise ValueError("'exclude' must be a list of project paths in repos.yaml")
@@ -143,11 +148,11 @@ def load_config(config_path: Path) -> tuple[str, list[RawEntry], set[str]]:
 
     raw_repos = data.get("repos")
     if raw_repos is None:
-        return host, [], excludes
+        return host, [], excludes, sync_main
     if not isinstance(raw_repos, list):
         raise ValueError("'repos' must be a list in repos.yaml")
 
-    return host, [parse_raw_entry(item) for item in raw_repos], excludes
+    return host, [parse_raw_entry(item) for item in raw_repos], excludes, sync_main
 
 
 def read_token(token_path: Path) -> str:
@@ -310,7 +315,41 @@ def ensure_glab_https(host: str, env: dict[str, str], secrets: list[str]) -> Non
     run_cmd(["glab", "config", "set", "--host", host, "git_protocol", "https"], env=env, secrets=secrets)
 
 
-def sync_repo(spec: RepoSpec, host: str, workspace: Path, env: dict[str, str], secrets: list[str]) -> str:
+def sync_main_branch(target_dir: Path, env: dict[str, str], secrets: list[str]) -> str:
+    def git(*args: str) -> str:
+        return run_cmd(["git", *args], env=env, secrets=secrets, cwd=target_dir).stdout.strip()
+
+    local_main = "refs/heads/main"
+    remote_main = "refs/remotes/origin/main"
+    refs = git("for-each-ref", "--format=%(refname)", local_main, remote_main).splitlines()
+    if remote_main not in refs:
+        return ""
+    if local_main not in refs:
+        git("branch", "--track", "main", "origin/main")
+        return "; created local main tracking origin/main"
+
+    ahead, behind = map(int, git("rev-list", "--left-right", "--count", f"{local_main}...{remote_main}").split())
+    if not behind:
+        return ""
+    if ahead:
+        return "; skipped main (diverged from origin/main)"
+
+    if git("branch", "--show-current") == "main":
+        if git("status", "--porcelain", "--untracked-files=normal"):
+            return "; skipped main (working tree is not clean)"
+        git("merge", "--ff-only", remote_main)
+    else:
+        if git("branch", "--list", "--format=%(worktreepath)", "main"):
+            return "; skipped main (checked out in another worktree)"
+        # Fetch from the local repository so Git enforces fast-forward and
+        # worktree safety without contacting the remote again.
+        git("fetch", "--no-tags", "--no-prune", "--no-write-fetch-head", ".", f"{remote_main}:{local_main}")
+    return "; fast-forwarded main"
+
+
+def sync_repo(
+    spec: RepoSpec, host: str, workspace: Path, env: dict[str, str], secrets: list[str], *, sync_main: bool = True
+) -> str:
     target_dir = workspace / spec.rel_target
     remote_url = f"https://{host}/{spec.path}.git"
 
@@ -320,24 +359,27 @@ def sync_repo(spec: RepoSpec, host: str, workspace: Path, env: dict[str, str], s
         if spec.branch:
             clone_cmd.extend(["--", "--branch", spec.branch])
         run_cmd(clone_cmd, env=env, secrets=secrets)
-        return f"cloned {spec.path} -> {target_dir}"
+        message = f"cloned {spec.path} -> {target_dir}"
+    else:
+        if not (target_dir / ".git").exists():
+            raise RuntimeError(f"Target directory exists but is not a git repository: {target_dir}")
 
-    if not (target_dir / ".git").exists():
-        raise RuntimeError(f"Target directory exists but is not a git repository: {target_dir}")
-
-    run_cmd(["git", "fetch", "--all", "--prune"], env=env, secrets=secrets, cwd=target_dir)
-    return f"fetched {spec.path} in {target_dir}"
+        run_cmd(["git", "fetch", "--all", "--prune"], env=env, secrets=secrets, cwd=target_dir)
+        message = f"fetched {spec.path} in {target_dir}"
+    if sync_main:
+        message += sync_main_branch(target_dir, env, secrets)
+    return message
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Clone or fetch GitLab repositories into /workspace via glab.")
+    parser = argparse.ArgumentParser(description="Clone or fetch GitLab repositories and safely update local main.")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH, help="Path to repos.yaml")
     parser.add_argument("--token-file", type=Path, default=DEFAULT_TOKEN_PATH, help="Path to GitLab PAT file")
     parser.add_argument("--workspace", type=Path, default=DEFAULT_WORKSPACE_DIR, help="Workspace directory")
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Resolve repositories (including wildcard groups) and print targets without cloning or fetching.",
+        help="Resolve repositories (including wildcard groups) and print targets without updating local repositories.",
     )
     return parser.parse_args(argv)
 
@@ -350,7 +392,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     try:
-        host, entries, excludes = load_config(args.config)
+        host, entries, excludes, sync_main = load_config(args.config)
         token = read_token(args.token_file)
     except Exception as exc:
         print(f"[error] {exc}", file=sys.stderr)
@@ -379,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
     failures = len(resolution_errors)
     for spec in repos:
         try:
-            message = sync_repo(spec, host, args.workspace, env, secrets)
+            message = sync_repo(spec, host, args.workspace, env, secrets, sync_main=sync_main)
             print(f"[ok] {message}")
         except Exception as exc:
             failures += 1

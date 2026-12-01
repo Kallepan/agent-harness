@@ -4,14 +4,46 @@
 
 gitlab_host: gitlab.svc.home.arpa
 
+# Set to false to fetch without updating the local main branch:
+# sync_main: false
+
 # Optional list of `path_with_namespace` projects to skip during wildcard expansion:
 # exclude:
 #   - homelab/old-experiment
 
 repos:
+  - path: homelab/backstage-catalog
+    name: Backstage Catalog
+  - path: administration/container-registry-cleanup
+    name: Container Registry Cleanup
+  - path: homelab/documentation
+    name: Documentation
+  - path: homelab/keycloakify
+    name: Keycloakify
+  - path: homelab/techradar
+    name: TechRadar
+  - path: infrastructure/containers/angular
+    name: Angular
+  - path: infrastructure/containers/scratch
+    name: Scratch
+  - path: homelab/backstage
+    name: Backstage
+  - path: infrastructure/gitlab-standards
+    name: gitlab-standards
+  - path: catalog/test
+    name: Test
+  - path: catalog/container
+    name: Container
+  - path: catalog/git
+    name: Git
+  - path: catalog/tofu
+    name: Tofu
+  - path: administration/renovate
+    name: Renovate
+  - path: administration/gitlab-terraform-configuration
+    name: Gitlab Terraform Configuration
+
+  # Explicit entries take precedence over wildcard matches.
+  # Do not add homelab/**: homelab is itself a checkout directory.
   - catalog/**
-  - homelab/**
   - infrastructure/containers/**
-  - path: administration/homelab
-    name: homelab-administration
-    branch: main

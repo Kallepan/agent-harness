@@ -81,9 +81,15 @@ Populate only what you need:
 
 ```bash
 just build    # Build the pinned Docker + Devbox image
-just sync     # Clone/fetch repos (supports <group>/* and <group>/** wildcards)
+just sync     # Clone/fetch repos and update local main
 just agent    # Launch OpenCode interactively (publishes 127.0.0.1:19876 for OAuth)
 ```
+
+`just sync` supports `<group>/*` and `<group>/**` wildcards. When `origin/main`
+exists, sync creates a missing local `main` or fast-forwards it without
+switching branches. It leaves diverged branches, dirty checkouts of `main`,
+and `main` checked out in another worktree alone. Set `sync_main: false` at
+the top level of `repos.yaml` to keep the previous clone/fetch-only behavior.
 
 *(On Linux, pass your UID/GID if they differ from `1000`: `AGENT_UID=$(id -u) AGENT_GID=$(id -g) docker compose build`.)*
 
@@ -100,6 +106,6 @@ just config   # Validate docker-compose.yml
 
 - **`coordinator`** *(default primary)*: Triages tasks, runs safe read-only Git/K8s/Talos/test commands without prompting, blocks destructive commands, and delegates specialist work.
 - **`ask`** *(`Tab`)*: Strict read-only technical Q&A and copy-pasteable CLI command generator.
-- **`gitlab-reviewer`** *(`@gitlab-reviewer <MR-URL>`)*: Fetches MR metadata/diffs via GitLab MCP, prints a structured review, and confirms before posting comments.
+- **`gitlab-reviewer`** *(`@gitlab-reviewer <MR-URL>`)*: Reviews the MR diff alongside its three most recent pipelines, job results, relevant logs, and available test reports via GitLab MCP. It explains how CI evidence affects merge readiness and flags incomplete or inaccessible checks. CI inspection is read-only; posting comments still requires confirmation unless explicitly requested up front.
 - **`debugger`** *(`@debugger <symptom>`)*: Read-only SRE specialist correlating live Kubernetes state (`kubernetes` MCP + `kubectl`), Talos nodes (`talosctl`), and Grafana Prometheus/Loki telemetry.
 - **Skills (`agent/skills/`):** Loaded on demand — `gitlab-issue`, `k8s-triage`, `talos-inspect`, and `tofu-plan`.
