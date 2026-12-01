@@ -13,7 +13,7 @@ services:
     working_dir: /workspace
     ports:
       - "127.0.0.1:19876:19877"
-    entrypoint: ["devbox", "run", "--config", "/opt/harness", "--", "/opt/harness/scripts/entrypoint.sh"]
+    entrypoint: ["devbox", "run", "--config", "/home/agent", "--", "/home/agent/scripts/entrypoint.sh"]
     env_file:
       - path: .env
         required: false
@@ -38,8 +38,8 @@ services:
       - "./agent/kubernetes-mcp.toml:/home/agent/.config/opencode/kubernetes-mcp.toml:ro"
       - "./agent/agents:/home/agent/.config/opencode/agents:ro"
       - "./agent/skills:/home/agent/.config/opencode/skills:ro"
-      - "./scripts:/opt/harness/scripts:ro"
-      - "./repos.yaml:/opt/harness/repos.yaml:ro"
+      - "./scripts:/home/agent/scripts:ro"
+      - "./repos.yaml:/home/agent/repos.yaml:ro"
       # Strictly isolated read-only credentials (never mount host ~/.ssh, ~/.kube, or ~/.talos)
       - "${HOME}/.agent-sandbox/secrets:/home/agent/.secrets:ro"
       - "${HOME}/.agent-sandbox/kubeconfig:/home/agent/.kube/config:ro"

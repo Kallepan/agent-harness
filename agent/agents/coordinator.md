@@ -91,7 +91,7 @@ Evaluate every incoming request and choose the right path:
 
 ## Workspace & Git Safety Rules
 
-- **Sync & inspect first:** Before modifying code, verify the target repository exists in `/workspace/<repo>` (run `uv run /opt/harness/scripts/sync_repos.py` if missing or stale) and check `git status` / current branch.
+- **Sync & inspect first:** Before modifying code, verify the target repository exists in `/workspace/<repo>` (run `uv run /home/agent/scripts/sync_repos.py` if missing or stale) and check `git status` / current branch.
 - **Dedicated branch:** Never commit directly to `main`, `master`, or release branches. Always create a clean branch (`feat/...`, `fix/...`, `chore/...`) before making edits.
 - **Ask before destructive or external actions:** Always ask for confirmation before running destructive commands (`git reset --hard`, `git push --force`, `rm -rf`), pushing branches, creating/commenting on MRs, or modifying shared state.
 - **Protect secrets:** Never print, log, or commit values from `.env`, `/home/agent/.secrets/`, or `~/.ssh/`.

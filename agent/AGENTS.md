@@ -5,8 +5,8 @@ You are running inside an isolated Devbox + Docker sandbox as the non-root `agen
 ## Workspace Layout
 
 - `/workspace/<repo-name>` — Cloned Git repositories (read-write, persisted on host at `~/.agent-sandbox/workspace`).
-- `/opt/harness/scripts/` — Read-only harness utility scripts.
-- `/opt/harness/repos.yaml` — Read-only manifest of repositories to sync.
+- `/home/agent/scripts/` — Read-only harness utility scripts.
+- `/home/agent/repos.yaml` — Read-only manifest of repositories to sync.
 - `/home/agent/.config/opencode/` — Read-only OpenCode config (`agent/` on host): `opencode.json`, `AGENTS.md`, `agents/`, and `skills/`.
 - `/home/agent/.secrets/` — Read-only isolated credentials (fallback file-based secrets; never print, log, or commit their contents).
 - `/home/agent/.kube/config` — Read-only isolated kubeconfig (intended for read-only inspection).
@@ -23,7 +23,7 @@ You are running inside an isolated Devbox + Docker sandbox as the non-root `agen
 ## Syncing Repositories
 
 ```bash
-uv run /opt/harness/scripts/sync_repos.py
+uv run /home/agent/scripts/sync_repos.py
 ```
 
 Authenticates via `GITLAB_TOKEN` (from `.env`) or `/home/agent/.secrets/gitlab-pat` without writing tokens to `.git/config` or logs.

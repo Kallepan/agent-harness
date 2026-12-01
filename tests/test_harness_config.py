@@ -91,6 +91,20 @@ def test_yaml_files_are_valid(rel_path: str) -> None:
     assert isinstance(data, dict)
 
 
+def test_compose_uses_agent_home_for_harness_files() -> None:
+    compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8"))
+    service = compose["services"]["opencode-sandbox"]
+    home = service["environment"]["HOME"]
+
+    assert home == "/home/agent"
+    assert service["entrypoint"] == [
+        "devbox", "run", "--config", home, "--", f"{home}/scripts/entrypoint.sh",
+    ]
+    assert f"./scripts:{home}/scripts:ro" in service["volumes"]
+    assert f"./repos.yaml:{home}/repos.yaml:ro" in service["volumes"]
+    assert service["working_dir"] == "/workspace"
+
+
 def test_agent_and_skill_frontmatter() -> None:
     agent_files = sorted((REPO_ROOT / "agent" / "agents").glob("*.md"))
     skill_files = sorted((REPO_ROOT / "agent" / "skills").glob("*/SKILL.md"))

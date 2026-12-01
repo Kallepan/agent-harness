@@ -19,7 +19,7 @@ Use this workflow when the user provides a GitLab issue URL, issue IID, or asks 
 
 1. Locate the repository under `/workspace/<repo-name>`. If it is missing or out of date, run:
    ```bash
-   uv run /opt/harness/scripts/sync_repos.py
+   uv run /home/agent/scripts/sync_repos.py
    ```
 2. Verify the working tree is clean (`git status`) and base your work off the latest default branch (`git fetch origin`).
 3. Create a dedicated branch named after the issue type and IID:

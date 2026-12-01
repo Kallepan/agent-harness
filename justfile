@@ -29,19 +29,19 @@ local *args:
 
 # Sync GitLab repositories from repos.yaml into /workspace inside the container
 sync:
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- uv run /opt/harness/scripts/sync_repos.py
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- uv run /home/agent/scripts/sync_repos.py
 
 # Run Python unit and schema validation tests inside the container
 test *args:
-    docker compose run --rm --entrypoint "" -v "$(pwd):/opt/harness/repo:ro" {{service}} devbox run --config /opt/harness -- uv run --no-project --with pytest --with jsonschema --with pyyaml pytest -c /opt/harness/repo/pyproject.toml -o cache_dir=/tmp/pytest_cache /opt/harness/repo/tests {{args}}
+    docker compose run --rm --entrypoint "" -v "$(pwd):/home/agent/repo:ro" {{service}} devbox run --config /home/agent -- uv run --no-project --with pytest --with jsonschema --with pyyaml pytest -c /home/agent/repo/pyproject.toml -o cache_dir=/tmp/pytest_cache /home/agent/repo/tests {{args}}
 
 # Run non-interactive smoke checks inside the built container
 verify:
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- opencode --version
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- opencode debug agents
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- opencode debug config
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- opencode mcp list
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /opt/harness -- python3 -c "import ast, glob; [ast.parse(open(f).read()) for f in glob.glob('/opt/harness/scripts/*.py')]"
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode --version
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode debug agents
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode debug config
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode mcp list
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- python3 -c "import ast, glob; [ast.parse(open(f).read()) for f in glob.glob('/home/agent/scripts/*.py')]"
 
 # Validate docker-compose.yml configuration
 config:

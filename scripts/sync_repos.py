@@ -35,7 +35,7 @@ from typing import Any
 
 import yaml
 
-DEFAULT_CONFIG_PATH = Path(os.environ.get("HARNESS_REPOS_FILE", "/opt/harness/repos.yaml"))
+DEFAULT_CONFIG_PATH = Path(os.environ.get("HARNESS_REPOS_FILE", "/home/agent/repos.yaml"))
 DEFAULT_TOKEN_PATH = Path(os.environ.get("GITLAB_PAT_FILE", "/home/agent/.secrets/gitlab-pat"))
 DEFAULT_WORKSPACE_DIR = Path(os.environ.get("HARNESS_WORKSPACE_DIR", "/workspace"))
 

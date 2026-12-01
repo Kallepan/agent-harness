@@ -31,7 +31,7 @@ RUN groupadd --gid "${AGENT_GID}" agent \
         /nix \
         /etc/nix \
         /workspace \
-        /opt/harness/scripts \
+        /home/agent/scripts \
         /home/agent/.config/opencode \
         /home/agent/.local/share/opencode \
         /home/agent/.local/state/opencode \
@@ -42,7 +42,7 @@ RUN groupadd --gid "${AGENT_GID}" agent \
         /home/agent/.kube \
         /home/agent/.talos \
         /home/agent/.ssh \
-    && chown -R agent:agent /nix /workspace /opt/harness /home/agent
+    && chown -R agent:agent /nix /workspace /home/agent
 
 # Configure Nix for single-user container builds with faster parallel downloads
 RUN printf '%s\n' \
@@ -63,14 +63,14 @@ USER agent
 # Install single-user Nix as the non-root agent user
 RUN curl -fsSL https://nixos.org/nix/install | sh -s -- --no-daemon
 
-# Pre-initialize the Devbox environment in /opt/harness (owned by agent)
-COPY --chown=agent:agent devbox.json /opt/harness/devbox.json
-WORKDIR /opt/harness
+# Pre-initialize the Devbox environment in the agent's home directory
+COPY --chown=agent:agent devbox.json /home/agent/devbox.json
+WORKDIR /home/agent
 RUN devbox install
 
 # Install OpenCode via the official v2 installer
 RUN curl -fsSL https://opencode.ai/v2/install | bash -s -- --version "${OPENCODE_VERSION}" --no-modify-path \
-    && devbox run --config /opt/harness -- opencode --version
+    && devbox run --config /home/agent -- opencode --version
 
 # Install any custom CA certificates from ./certs (*.crt / *.pem) into the system trust store.
 # Placed after Devbox + OpenCode installs to preserve Docker build cache.
@@ -98,4 +98,4 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
 
 WORKDIR /workspace
 
-ENTRYPOINT ["/usr/bin/tini", "--", "devbox", "run", "--config", "/opt/harness", "--", "opencode"]
+ENTRYPOINT ["/usr/bin/tini", "--", "devbox", "run", "--config", "/home/agent", "--", "opencode"]
