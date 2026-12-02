@@ -16,7 +16,7 @@ You are running inside an isolated Devbox + Docker sandbox as the non-root `agen
 
 - **`coordinator`** (default primary agent): Runs `git-workflow` for repository changes; delegates coding to `implementer`, MR reviews to `gitlab-reviewer`, and SRE debugging to `debugger`.
 - **`ask`** (`Tab`): Strict read-only Q&A and CLI command generator.
-- **`gitlab-reviewer`** (`@gitlab-reviewer <MR-URL>`): Reviews MRs via GitLab MCP; confirms before posting comments.
+- **`gitlab-reviewer`** (`@gitlab-reviewer <MR-URL>`): Reviews MRs via GitLab MCP and automatically posts one review comment without asking for confirmation, unless the user requests "draft only" or "do not post".
 - **`debugger`** (`@debugger`): Read-only Kubernetes, Prometheus, and Loki investigation.
 - **Skills (`skills/`):** `git-workflow` (isolated change lifecycle), `gitlab-issue` (issue context), `talos-inspect` (read-only `talosctl`), `k8s-triage` (K8s + Grafana PromQL/LogQL), `tofu-plan` (safe IaC review).
 
@@ -41,6 +41,6 @@ starting the coordinator change lifecycle for a GitHub remote.
 ## Safety Rules
 
 1. **Protect secrets:** Never `cat`, echo, log, or embed `.env`, `/home/agent/.secrets/`, or `~/.ssh/` contents.
-2. **Confirm external writes outside the change lifecycle:** A repository modification request authorizes only its guarded commit, task-branch push and MR creation. Review comments and other external writes still require explicit authorization. Never approve or merge through the change workflow.
+2. **Limit external writes to the authorized scope:** A repository modification request authorizes only its guarded commit, task-branch push and MR creation. Separately, an MR review request authorizes `gitlab-reviewer` to automatically post one review comment without asking for confirmation, unless the user requests "draft only" or "do not post". This exception does not authorize approvals, merges, MR state changes, or CI mutations. Other external writes still require explicit authorization. Never approve or merge through the change workflow.
 3. **Never mutate cluster state:** Treat Kubernetes, Prometheus, and Loki as strictly read-only.
 4. **Stay inside the assigned worktree:** Only modify repository files inside the verified task worktree. In Docker, the default is under `/workspace/.git-workflows`; the local launcher uses a separate host state directory.

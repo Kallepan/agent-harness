@@ -147,7 +147,51 @@ def test_gitlab_reviewer_inspects_ci_before_presenting_a_verdict() -> None:
     assert 'include: ["log"]' in inspection
     assert "never as proof that the current revision passes" in inspection
     assert "without waiting or treating missing evidence as a pass" in inspection
-    assert prompt.index("**CI assessment:**") < prompt.index("**Confirm Before Posting:**")
+    assert prompt.index("**CI assessment:**") < prompt.index("**Automatically Post the Review:**")
+
+
+def test_gitlab_reviewer_automatic_posting_policy() -> None:
+    prompt = (REPO_ROOT / "agent/agents/gitlab-reviewer.md").read_text()
+    posting = prompt.split("**Automatically Post the Review:**", 1)[1]
+    assert "one MR comment" in posting
+    assert "without asking for confirmation" in posting
+    assert 'requested "draft only" or "do not post"' in posting
+    assert "do not call any GitLab write operation" in posting
+    assert "Post even when there are no findings" in posting
+    assert "reviewed head SHA" in posting
+    assert "re-read MR comments before retrying" in posting
+    assert "complete read confirms the comment is absent" in posting
+    assert "do not retry blindly" in posting
+    assert "posted comment link" in posting
+    assert "return the complete draft" in posting
+    assert "never claim it was posted without evidence" in posting
+    assert "Never approve, merge, or change MR state or mutate CI" in prompt
+    assert "not a GitLab approval" in prompt
+    assert "Existing tool permissions still apply" in prompt
+    assert "Confirm Before Posting" not in prompt
+
+    frontmatter = yaml.safe_load(prompt.split("---\n", 2)[1])
+    assert "tools" not in frontmatter
+    assert "permission" not in frontmatter
+    assert frontmatter["permissions"] == [
+        {"action": "edit", "resource": "*", "effect": "deny"},
+        {"action": "shell", "resource": "*", "effect": "deny"},
+    ]
+
+
+@pytest.mark.parametrize(
+    "rel_path",
+    ["agent/agents/coordinator.md", "agent/AGENTS.md", "README.md"],
+)
+def test_review_posting_guidance_is_consistent(rel_path: str) -> None:
+    text = (REPO_ROOT / rel_path).read_text()
+    assert "automatically post" in text
+    assert "without asking for confirmation" in text
+    assert '"draft only"' in text
+    assert '"do not post"' in text
+    assert "confirms before posting" not in text
+    assert "Do not post comments without explicit authorization" not in text
+    assert "Posting comments requires explicit authorization" not in text
 
 
 def test_coordinator_workflow_wiring() -> None:
