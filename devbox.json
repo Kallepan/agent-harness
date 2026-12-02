@@ -16,7 +16,7 @@
     "tflint@0.66.0",
     "checkov@3.4.11",
     "sops@3.13.3",
-    "nodejs@22"
+    "nodejs@26"
   ],
   "env": {
     "UV_CACHE_DIR": "/home/agent/.cache/uv",
