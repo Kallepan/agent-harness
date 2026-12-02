@@ -42,6 +42,7 @@ verify:
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode debug config
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode mcp list
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- python3 -c "import ast, glob; [ast.parse(open(f).read()) for f in glob.glob('/home/agent/scripts/*.py')]"
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- bash -ec 'CHECKPOINT_DISABLE=1 terraform version; terragrunt --version; tflint --version; helm version --short'
 
 # Validate docker-compose.yml configuration
 config:

@@ -55,7 +55,7 @@ Set `sync_main: false` at the top level of `repos.yaml` to clone and fetch only.
 
 ```bash
 just test     # Run pytest unit tests + live OpenCode v2 JSON schema validation
-just verify   # Run non-interactive container smoke checks (opencode, agents, config, AST)
+just verify   # Run non-interactive container smoke checks, including infrastructure CLI versions
 just local    # Run a host OpenCode binary with this repo's config and .env
 docker compose config --quiet  # Validate Compose without printing resolved values
 ```
