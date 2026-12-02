@@ -64,6 +64,7 @@ Host sandbox initialized at ${SANDBOX_ROOT} (real ~/.ssh, ~/.kube, and ~/.talos 
 
 Next steps:
   1. Copy .env.example to .env and set your API keys and GITLAB_TOKEN (or write a scoped GitLab PAT into ${GITLAB_PAT_FILE}).
+     For private GitHub repositories, optionally set GITHUB_TOKEN to a read-only PAT.
   2. (Optional) Place a read-only kubeconfig at:
        ${KUBECONFIG_FILE}
   3. (Optional) Place a read-only (os:reader) talosconfig at:

@@ -1,6 +1,6 @@
 # Repository manifest for scripts/sync_repos.py
-# Supports literal paths, direct group wildcards (`<group>/*`),
-# and recursive group wildcards (`<group>/**`).
+# List each repository explicitly using path, optional provider (default: gitlab),
+# optional name (checkout directory), and optional branch. Wildcards are not supported.
 
 gitlab_host: gitlab.svc.home.arpa
 
@@ -11,16 +11,20 @@ default_assignees:
 
 # GitLab usernames to request review from after creating a draft MR.
 # Example: default_reviewers: [alice, bob]
-default_reviewers: []
+default_reviewers:
+  - kajkandeepan
 
 # Set to false to fetch without updating the local main branch:
 # sync_main: false
 
-# Optional list of `path_with_namespace` projects to skip during wildcard expansion:
+# Optional list of GitLab project paths to skip (does not exclude GitHub entries):
 # exclude:
 #   - homelab/old-experiment
 
 repos:
+  - path: Kallepan/homelab-manifests
+    provider: github
+    name: homelab-manifests
   - path: homelab/backstage-catalog
     name: Backstage Catalog
   - path: administration/container-registry-cleanup
@@ -51,8 +55,3 @@ repos:
     name: Renovate
   - path: administration/gitlab-terraform-configuration
     name: Gitlab Terraform Configuration
-
-  # Explicit entries take precedence over wildcard matches.
-  # Do not add homelab/**: homelab is itself a checkout directory.
-  - catalog/**
-  - infrastructure/containers/**

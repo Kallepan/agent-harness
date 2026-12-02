@@ -43,11 +43,40 @@ just sync     # Clone/fetch repos and update local main
 just agent    # Launch OpenCode interactively (publishes 127.0.0.1:19876 for OAuth)
 ```
 
-Select repositories in [repos.yaml](repos.yaml), which supports `<group>/*` and
-`<group>/**` wildcards. When `origin/main` exists, sync creates a missing local
+List each repository explicitly in [repos.yaml](repos.yaml);. When `origin/main` exists, sync creates a missing local
 `main` or fast-forwards it without switching branches. It skips a diverged
 `main`, a dirty checkout of `main`, or `main` checked out in another worktree.
 Set `sync_main: false` at the top level of `repos.yaml` to clone and fetch only.
+
+Entries default to GitLab. To sync GitHub repositories alongside them:
+
+```yaml
+repos:
+  - path: catalog/git           # GitLab is the default provider
+    name: Git
+  - provider: github
+    path: my-org/my-repo
+    name: My Repo               # Optional; defaults to my-org/my-repo
+    branch: main                # Optional; used only when cloning
+```
+
+GitHub sync supports explicit `owner/repo` entries on `github.com`, not wildcards
+or Enterprise hosts. Public repositories need no token. For private repositories,
+set `GITHUB_TOKEN` in `.env` to a fine-grained PAT with **Contents: read-only**
+on selected repositories;
+no GitHub CLI or MCP integration is needed. Tokens are passed through the Git
+subprocess environment, never clone URLs or `.git/config`.
+
+Run `just sync --dry-run` to preview provider and checkout targets without
+calling repository APIs. Sync rejects overlapping checkout paths and
+existing checkouts whose `origin` is not the expected HTTPS repository, rather
+than repointing them. Choose distinct `name` overrides for matching paths on
+different providers. Top-level `exclude` applies only to GitLab.
+
+GitHub-only manifests need neither `gitlab_host`, a GitLab token, nor `glab`.
+For host-side sync, pass `--config repos.yaml --workspace <directory>` to
+`uv run scripts/sync_repos.py`, with `GITHUB_TOKEN` exported for private repositories.
+The local agent launcher loads `.env` too, but does not sync repositories.
 
 *(On Linux, pass your UID/GID if they differ from `1000`: `AGENT_UID=$(id -u) AGENT_GID=$(id -g) docker compose build`.)*
 
@@ -80,6 +109,10 @@ See the [runtime guide](agent/AGENTS.md#agents--skills) for agent roles and skil
 
 ## Coordinator Git Workflow
 
+The publishing workflow below is **GitLab-only**. GitHub repositories can be
+synced and inspected, but the coordinator must stop before starting its change
+lifecycle for a GitHub remote; draft GitHub PR publishing is not implemented.
+
 Asking the coordinator to change a repository authorizes it to create a task branch in a separate worktree, validate and commit changes, push the branch, and open a draft MR via GitLab MCP (or reuse a matching open MR). The original checkout stays untouched. Read-only requests do not start this workflow, and change requests do not authorize force-pushes, approvals, merges, or unrelated writes.
 
 The workflow requires Git, Python 3.12+, and a regular original checkout. Existing hooks, signing, and remote branch protection still apply. The helper keeps worktrees separate but is not an OS sandbox for repository code or tests. See the [workflow skill](agent/skills/git-workflow/SKILL.md) for helper commands and publishing rules.
@@ -100,7 +133,7 @@ Use usernames without `@`. An empty or omitted list skips that role. The coordin
 Set these in `.env` or the launcher environment. In Docker, put the worktree root on the persistent `/workspace` mount, outside repository checkouts. Do not share linked worktrees between host and Docker launchers.
 
 | Variable | Default and behavior |
-|---|---|
+| --- | --- |
 | `HARNESS_GIT_WORKTREE_ROOT` | Docker: `/workspace/.git-workflows`. Local: `~/.local/state/agent-harness/git-workflow`. Use a private, trusted directory. |
 | `HARNESS_GIT_REMOTE` | `origin`; the base defaults to the remote’s default branch. |
 | `HARNESS_GIT_VALIDATION_RETRIES` | `2` additional correction attempts. |

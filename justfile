@@ -27,9 +27,9 @@ agent *args: (start args)
 local *args:
     ./scripts/run_local.sh {{args}}
 
-# Sync GitLab repositories from repos.yaml into /workspace inside the container
-sync:
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- uv run /home/agent/scripts/sync_repos.py
+# Sync GitLab/GitHub repositories; pass --dry-run to preview targets
+sync *args:
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- uv run /home/agent/scripts/sync_repos.py {{args}}
 
 # Run Python unit and schema validation tests inside the container
 test *args:

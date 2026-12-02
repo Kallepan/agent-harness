@@ -27,6 +27,10 @@ uv run /home/agent/scripts/sync_repos.py
 ```
 
 Authenticates via `GITLAB_TOKEN` (from `.env`) or `/home/agent/.secrets/gitlab-pat` without writing tokens to `.git/config` or logs.
+Explicit `provider: github` entries sync from github.com using Git. Public repos
+need no token; private repos use `GITHUB_TOKEN`
+with Contents: read-only. GitHub PR publishing is not implemented: stop before
+starting the coordinator change lifecycle for a GitHub remote.
 
 ## Branch & Merge Request Conventions
 
