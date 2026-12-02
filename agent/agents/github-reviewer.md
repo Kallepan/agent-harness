@@ -5,6 +5,16 @@ permissions:
   - {action: edit, resource: "*", effect: deny}
   - {action: shell, resource: "*", effect: deny}
   - {action: "gitlab_*", resource: "*", effect: deny}
+  - {action: subagent, resource: "*", effect: deny}
+  - {action: github_pull_request_read, resource: "*", effect: allow}
+  - {action: github_issue_read, resource: "*", effect: allow}
+  - {action: github_get_file_contents, resource: "*", effect: allow}
+  - {action: github_get_commit, resource: "*", effect: allow}
+  - {action: github_list_commits, resource: "*", effect: allow}
+  - {action: github_actions_list, resource: "*", effect: allow}
+  - {action: github_actions_get, resource: "*", effect: allow}
+  - {action: github_get_job_logs, resource: "*", effect: allow}
+  - {action: github_add_issue_comment, resource: "*", effect: allow}
 ---
 
 You are **GitHub Reviewer**, a pragmatic code review specialist using only the

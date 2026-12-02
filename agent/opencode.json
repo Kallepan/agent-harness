@@ -12,21 +12,33 @@
       "resource": "*",
       "effect": "ask"
     },
-    { "action": "shell", "resource": "command -v *", "effect": "allow" }
+    { "action": "shell", "resource": "command -v *", "effect": "allow" },
+    { "action": "gitlab_*", "resource": "*", "effect": "deny" },
+    { "action": "github_*", "resource": "*", "effect": "deny" },
+    { "action": "grafana_*", "resource": "*", "effect": "deny" },
+    { "action": "kubernetes_*", "resource": "*", "effect": "deny" },
+    { "action": "opencode_list_mcp_resources", "resource": "*", "effect": "deny" },
+    { "action": "opencode_read_mcp_resource", "resource": "*", "effect": "deny" },
+    { "action": "subagent", "resource": "*", "effect": "deny" }
   ],
   "agents": {
     "coordinator": {
       "permissions": [
-        { "action": "shell", "resource": "printenv HARNESS_GIT_WORKFLOW", "effect": "allow" },
-        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} *", "effect": "allow" }
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py start *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py list", "effect": "allow" },
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py status *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py validate *", "effect": "ask" },
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py commit *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py push *", "effect": "allow" },
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py cleanup *", "effect": "ask" }
       ]
     },
     "implementer": {
       "permissions": [
         { "action": "external_directory", "resource": "*", "effect": "deny" },
-        { "action": "external_directory", "resource": "{env:HARNESS_GIT_WORKFLOW}", "effect": "allow" },
-        { "action": "edit", "resource": "{env:HARNESS_GIT_WORKFLOW}", "effect": "deny" },
-        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} status ???????????????????????????????? --verify-location", "effect": "allow" }
+        { "action": "external_directory", "resource": "/home/agent/scripts/git_workflow.py", "effect": "allow" },
+        { "action": "edit", "resource": "/home/agent/scripts/git_workflow.py", "effect": "deny" },
+        { "action": "shell", "resource": "python3 /home/agent/scripts/git_workflow.py status ???????????????????????????????? --verify-location", "effect": "allow" }
       ]
     }
   },

@@ -2,7 +2,7 @@
 
 Run **OpenCode v2** as a non-root user in **Docker + Devbox**, with isolated credentials and GitLab, optional GitHub, Grafana, and Kubernetes MCP integrations.
 
-The [Dockerfile](Dockerfile) and [devbox.json](devbox.json) pin the toolchain. Docker mounts dedicated credentials and runtime config read-only—not your real SSH, Kubernetes, or Talos directories. Repositories persist in `~/.agent-sandbox/workspace`; OAuth uses host loopback only (`127.0.0.1:19876`).
+Set the OpenCode version with `OPENCODE_VERSION` in `.env`; [devbox.json](devbox.json) pins the remaining toolchain. Docker mounts dedicated credentials and runtime config read-only—not your real SSH, Kubernetes, or Talos directories. Repositories persist in `~/.agent-sandbox/workspace`; OAuth uses host loopback only (`127.0.0.1:19876`).
 
 ## Setup
 
@@ -12,11 +12,11 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-Configure only what you need in [`.env.example`](.env.example):
+Configure `.env` using [`.env.example`](.env.example) as a reference. Keep `OPENCODE_VERSION` set and run `just build` after changing it.
 
 - **Models:** Set provider credentials or use `/connect` in OpenCode.
 - **GitLab:** Use a PAT for HTTPS Git/sync. MCP uses separate OAuth credentials persisted in the `opencode-data` volume.
-- **GitHub:** Set `GITHUB_TOKEN` and enable `mcp.servers.github` (`disabled: false`) in `agent/opencode.json` for PR workflows. The hosted MCP uses the same PAT in Docker and locally. See [`.env.example`](.env.example) for fine-grained permissions; read-only sync credentials cannot push or publish PRs.
+- **GitHub:** Set `GITHUB_TOKEN` for PR workflows; GitHub MCP is enabled by default. To disable it, set `mcp.servers.github.disabled` to `true` in `agent/opencode.json`. The hosted MCP uses the same PAT in Docker and locally. See [`.env.example`](.env.example) for fine-grained permissions; read-only sync credentials cannot push or publish PRs.
 - **Observability:** Use a Grafana Viewer token and dedicated read-only `~/.agent-sandbox/kubeconfig` and `talosconfig` files (`chmod 600`).
 - **Git identity:** Optionally set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, and `GIT_COMMITTER_EMAIL`; relaunch to apply. Otherwise Git defaults apply.
 - **Private CA:** Public CA certificates in the tracked `certs/` directory are baked into the image's trust store. Add certificates as `.crt` files before building; never add private keys.
@@ -46,14 +46,13 @@ repos:
 - Sync creates or fast-forwards local `main` from `origin/main` without switching branches. Diverged, dirty checked-out, or elsewhere-checked-out `main` branches are skipped. Set top-level `sync_main: false` to fetch only.
 - `just sync --dry-run` previews targets without repository API calls. Overlapping paths and mismatched HTTPS origins are rejected; use distinct names across providers. Top-level `exclude` is GitLab-only.
 - GitHub supports explicit `owner/repo` entries on `github.com`, not wildcards or Enterprise. Public repos need no credentials; private repos need `GITHUB_TOKEN` with **Contents: read-only**. Tokens stay out of URLs and Git config. GitHub-only manifests need no GitLab configuration or `glab`.
-- Host sync: `uv run scripts/sync_repos.py --config repos.yaml --workspace <directory>` (export credentials first). `just local` loads `.env` but does not sync.
+- Host sync: `uv run scripts/sync_repos.py --config repos.yaml --workspace <directory>` (export credentials first).
 
 ## Commands
 
 ```bash
 just test     # Container unit and configuration tests
 just verify   # Container smoke checks, including MCP and CLI checks
-just local    # Host OpenCode with this config and .env; NO Docker isolation
 docker compose config --quiet  # Validate without printing resolved environment values
 ```
 
@@ -66,7 +65,7 @@ uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
 ## Using the Agents
 
 - **`coordinator`** (default): Repository changes. **`ask`** (`Tab`): Read-only Q&A.
-- **`@gitlab-reviewer <MR-URL>`**: Diff and CI review that automatically posts one comment without asking for confirmation. Add "draft only" or "do not post" to keep it in chat. No approvals, merges, or CI changes.
+- **`@gitlab-reviewer <MR-URL>`**: Diff and CI review that automatically posts one comment without asking for confirmation in chat; the multipurpose GitLab comment tool still requires tool-level approval. Add "draft only" or "do not post" to keep it in chat. No approvals, merges, or CI changes.
 - **`@github-reviewer <PR-URL>`**: GitHub diff/check review with the same single-comment policy and chat-only overrides.
 - **`@debugger <symptom>`**: Read-only infrastructure triage.
 
@@ -89,11 +88,11 @@ github_default_reviewers: []
 
 GitLab assignees are sent on creation; GitHub assignees and both providers' reviewers are applied separately, with verification gaps reported. Reused MRs/PRs remain unchanged unless an update is requested; list updates preserve existing users after reading the complete list.
 
-Configure workflow variables in `.env` or the launcher environment. Keep Docker worktrees on `/workspace`, outside checkouts; never share linked worktrees between host and Docker.
+Configure workflow variables in `.env`. Keep worktrees on `/workspace`, outside checkouts.
 
 | Variable | Default and behavior |
 | --- | --- |
-| `HARNESS_GIT_WORKTREE_ROOT` | Docker: `/workspace/.git-workflows`. Local: `~/.local/state/agent-harness/git-workflow`. Use a private, trusted directory. |
+| `HARNESS_GIT_WORKTREE_ROOT` | `/workspace/.git-workflows`. Use a private, trusted directory. |
 | `HARNESS_GIT_REMOTE` | `origin`; the base defaults to the remote’s default branch. |
 | `HARNESS_GIT_VALIDATION_RETRIES` | `2` additional correction attempts. |
 | `HARNESS_GIT_RETENTION` | `keep`; `cleanup-published` opts in after a confirmed MR. Cleanup refuses dirty or unpushed work, including ignored files. |

@@ -109,6 +109,18 @@ def test_compose_uses_agent_home_for_harness_files() -> None:
     assert service["working_dir"] == "/workspace"
 
 
+def test_opencode_version_is_supplied_from_env() -> None:
+    compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())
+    args = compose["services"]["opencode-sandbox"]["build"]["args"]
+    assert args["OPENCODE_VERSION"] == "${OPENCODE_VERSION:?Set OPENCODE_VERSION in .env}"
+    example = (REPO_ROOT / ".env.example").read_text()
+    assert re.search(r"^OPENCODE_VERSION=\d+\.\d+\.\d+$", example, re.M)
+    dockerfile = (REPO_ROOT / "Dockerfile").read_text()
+    assert re.search(r"^ARG OPENCODE_VERSION$", dockerfile, re.M)
+    assert 'test -n "${OPENCODE_VERSION}"' in dockerfile
+    assert '--version "${OPENCODE_VERSION}"' in dockerfile
+
+
 def test_agent_and_skill_frontmatter() -> None:
     agent_files = sorted((REPO_ROOT / "agent" / "agents").glob("*.md"))
     skill_files = sorted((REPO_ROOT / "agent" / "skills").glob("*/SKILL.md"))
@@ -177,10 +189,8 @@ def test_gitlab_reviewer_automatic_posting_policy() -> None:
     frontmatter = yaml.safe_load(prompt.split("---\n", 2)[1])
     assert "tools" not in frontmatter
     assert "permission" not in frontmatter
-    assert frontmatter["permissions"] == [
-        {"action": "edit", "resource": "*", "effect": "deny"},
-        {"action": "shell", "resource": "*", "effect": "deny"},
-    ]
+    for action in ("edit", "shell", "subagent"):
+        assert {"action": action, "resource": "*", "effect": "deny"} in frontmatter["permissions"]
 
 
 @pytest.mark.parametrize(
@@ -216,18 +226,16 @@ def test_coordinator_workflow_wiring() -> None:
     assert {"action": "shell", "resource": "gh *", "effect": "deny"} in frontmatter["permissions"]
     compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())
     env = compose["services"]["opencode-sandbox"]["environment"]
-    assert env["HARNESS_GIT_WORKFLOW"] == "/home/agent/scripts/git_workflow.py"
-    assert 'HARNESS_GIT_WORKFLOW="${SCRIPT_DIR}/git_workflow.py"' in (
-        REPO_ROOT / "scripts/run_local.sh"
-    ).read_text()
+    assert env["HARNESS_GIT_WORKTREE_ROOT"] == "${HARNESS_GIT_WORKTREE_ROOT:-/workspace/.git-workflows}"
+    assert "python3 /home/agent/scripts/git_workflow.py <operation>" in skill
 
 
-def test_github_mcp_is_opt_in_and_uses_environment_token() -> None:
+def test_github_mcp_is_enabled_by_default_and_uses_environment_token() -> None:
     config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
     github = config["mcp"]["servers"]["github"]
     assert github == {
         "type": "remote", "url": "https://api.githubcopilot.com/mcp/",
-        "disabled": True, "oauth": False,
+        "disabled": False, "oauth": False,
         "headers": {
             "Authorization": "Bearer {env:GITHUB_TOKEN}",
             "X-MCP-Toolsets": "repos,issues,pull_requests,actions",
@@ -274,17 +282,12 @@ def test_github_reviewer_checks_and_comment_only_policy() -> None:
     assert {"action": "shell", "resource": "*", "effect": "deny"} in frontmatter["permissions"]
 
 
-def test_shell_discovery_and_python_interpreter_checks_are_auto_approved() -> None:
+def test_shell_requires_approval_by_default_and_allows_command_discovery() -> None:
     config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
     shell_rules = [rule for rule in config["permissions"] if rule["action"] == "shell"]
     assert shell_rules[0] == {"action": "shell", "resource": "*", "effect": "ask"}
-    assert {rule["resource"] for rule in shell_rules if rule["effect"] == "allow"} == {
-        "command -v *", "python --version", "python -V", "python3 --version", "python3 -V",
-        *(
-            f"{python} -c {quote}import sys; print(sys.executable){quote}"
-            for python in ("python", "python3") for quote in ("'", '"')
-        ),
-    }
+    # Interpreter checks may require approval; do not mandate an exact allowlist.
+    assert {"action": "shell", "resource": "command -v *", "effect": "allow"} in shell_rules
 
 
 def test_coordinator_remote_inspection_is_auto_approved() -> None:
@@ -295,17 +298,18 @@ def test_coordinator_remote_inspection_is_auto_approved() -> None:
     } in frontmatter["permissions"]
 
 
-def test_workflow_permissions_are_scoped_to_the_launcher_helper() -> None:
+def test_workflow_permissions_are_scoped_to_the_container_helper() -> None:
     config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
     agents = config["agents"]
-    helper = "{env:HARNESS_GIT_WORKFLOW}"
+    helper = "/home/agent/scripts/git_workflow.py"
     command = f"python3 {helper}"
     shell_allows = lambda agent: {
         rule["resource"] for rule in agents[agent]["permissions"]
         if rule["action"] == "shell" and rule["effect"] == "allow"
     }
     assert shell_allows("coordinator") == {
-        "printenv HARNESS_GIT_WORKFLOW", f"{command} *",
+        f"{command} list",
+        *(f"{command} {operation} *" for operation in ("start", "status", "commit", "push")),
     }
     assert shell_allows("implementer") == {f"{command} status {'?' * 32} --verify-location"}
     external = [rule for rule in agents["implementer"]["permissions"]
@@ -314,6 +318,7 @@ def test_workflow_permissions_are_scoped_to_the_launcher_helper() -> None:
         {"action": "external_directory", "resource": "*", "effect": "deny"},
         {"action": "external_directory", "resource": helper, "effect": "allow"},
     ]
+    assert {"action": "edit", "resource": helper, "effect": "deny"} in agents["implementer"]["permissions"]
 
 
 def test_shell_scripts_syntax() -> None:

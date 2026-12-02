@@ -1,11 +1,11 @@
 # Maintaining the OpenCode Harness
 
-These instructions are for agents editing this repository from the host or CI. [`agent/AGENTS.md`](agent/AGENTS.md) is shipped as runtime guidance by Docker Compose and the local launcher. It describes the launched agent's workspace, not this checkout. Keep maintenance instructions here and change the runtime file only when the launched agent's guidance should change.
+These instructions are for agents editing this repository from the host or CI. [`agent/AGENTS.md`](agent/AGENTS.md) is shipped as runtime guidance by Docker Compose. It describes the launched agent's workspace, not this checkout. Keep maintenance instructions here and change the runtime file only when the launched agent's guidance should change.
 
 ## Where to Make Changes
 
 - `Dockerfile` and `devbox.json`: image, OpenCode version, and toolchain. Check these files for current versions rather than relying on the README.
-- `docker-compose.yml`, `justfile`, and `scripts/`: mounts, host setup, launch, OAuth callback relay, and repository sync. Check both Docker and `scripts/run_local.sh` when changing shared configuration; the local launcher does not provide Docker isolation.
+- `docker-compose.yml`, `justfile`, and `scripts/`: mounts, host setup, Docker launch, OAuth callback relay, and repository sync.
 - `agent/opencode.json`, `agent/agents/`, and `agent/skills/`: runtime configuration, permissions, and prompts. Use OpenCode v2 configuration syntax and preserve YAML frontmatter. `agent/kubernetes-mcp.toml` configures the read-only Kubernetes MCP server.
 - `repos.yaml` and `scripts/sync_repos.py`: repository selection and GitLab sync. Cover sync behavior with mocked tests in `tests/test_sync_repos.py`, not live GitLab calls.
 - `tests/test_harness_config.py` and `.gitlab-ci.yml`: configuration, syntax, and schema checks. Update tests when changing behavior or setup. Update `README.md` only when existing user-facing instructions become inaccurate or a change materially affects installation, configuration, or everyday usage.

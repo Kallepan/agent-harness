@@ -58,7 +58,7 @@ class Parser(argparse.ArgumentParser):
 
 def main():
     parser = Parser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--root", default=os.getenv("HARNESS_GIT_WORKTREE_ROOT", "~/.local/state/agent-harness/git-workflow"))
+    parser.add_argument("--root", default=os.getenv("HARNESS_GIT_WORKTREE_ROOT", "/workspace/.git-workflows"))
     commands = parser.add_subparsers(dest="operation", required=True, parser_class=Parser)
     cmd = commands.add_parser("start")
     cmd.add_argument("--repo", required=True)

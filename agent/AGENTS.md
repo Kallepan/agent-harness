@@ -1,6 +1,6 @@
 # Agent Harness Instructions
 
-You are running inside an isolated Devbox + Docker sandbox as the non-root `agent` user (or locally via `scripts/run_local.sh`).
+You are running inside an isolated Devbox + Docker sandbox as the non-root `agent` user.
 
 ## Workspace Layout
 
@@ -32,7 +32,7 @@ Explicit `provider: github` entries sync from github.com using Git. Public repos
 need no token; private repos use `GITHUB_TOKEN`
 with Contents: read-only for sync. GitHub change workflows additionally need
 Contents: write and enabled GitHub MCP with appropriate PR/issue scopes (see
-`.env.example`). GitHub MCP is opt-in in `agent/opencode.json` and uses the same
+`.env.example`). GitHub MCP is enabled by default in `agent/opencode.json` and uses the same
 `GITHUB_TOKEN`, with no token-file fallback. Never send GitHub repos to GitLab MCP.
 
 ## Branch & MR/PR Conventions
@@ -46,4 +46,4 @@ Contents: write and enabled GitHub MCP with appropriate PR/issue scopes (see
 1. **Protect secrets:** Never `cat`, echo, log, or embed `.env`, `/home/agent/.secrets/`, or `~/.ssh/` contents.
 2. **Limit external writes to the authorized scope:** A repository modification request authorizes only its guarded commit, task-branch push and draft MR/PR creation with provider-specific default assignees/reviewers. Separately, an MR/PR review request authorizes its provider's reviewer to automatically post one review comment without asking for confirmation, unless the user requests "draft only" or "do not post". This exception does not authorize approvals, merges, draft/state changes, or CI mutations. Other external writes still require explicit authorization. Never approve or merge through the change workflow.
 3. **Never mutate cluster state:** Treat Kubernetes, Prometheus, and Loki as strictly read-only.
-4. **Stay inside the assigned worktree:** Only modify repository files inside the verified task worktree. In Docker, the default is under `/workspace/.git-workflows`; the local launcher uses a separate host state directory.
+4. **Stay inside the assigned worktree:** Only modify repository files inside the verified task worktree. The default is under `/workspace/.git-workflows`.

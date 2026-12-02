@@ -15,6 +15,8 @@ permissions:
   - {action: shell, resource: "git -C * push*", effect: deny}
   - {action: shell, resource: "glab *", effect: deny}
   - {action: shell, resource: "gh *", effect: deny}
+  - {action: shell, resource: "python3 /home/agent/scripts/git_workflow.py *", effect: deny}
+  - {action: shell, resource: "python3 /home/agent/scripts/git_workflow.py status ???????????????????????????????? --verify-location", effect: allow}
   - {action: "gitlab_*", resource: "*", effect: deny}
   - {action: "github_*", resource: "*", effect: deny}
   - {action: "kubernetes_*", resource: "*", effect: deny}
