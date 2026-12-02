@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -n ${HARNESS_BROWSER_CONFIG:-} ]]; then
+    OPENCODE_CONFIG_CONTENT=$(< "$HARNESS_BROWSER_CONFIG")
+    export OPENCODE_CONFIG_CONTENT
+    set -- --standalone "$@"
+fi
+
 # Relay container eth0:19877 -> loopback 127.0.0.1:19876 so host-forwarded
 # OAuth callbacks (Docker `-p 127.0.0.1:19876:19877`) reach OpenCode's
 # loopback-only OAuth callback listener without using `network_mode: host`.

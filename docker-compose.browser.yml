@@ -1,0 +1,66 @@
+services:
+  opencode-sandbox:
+    networks:
+      - default
+      - browser-control
+    environment:
+      HARNESS_BROWSER_CONFIG: /home/agent/scripts/browser-opencode.json
+
+  browser-desktop:
+    build:
+      context: ./browser
+      target: desktop
+    init: true
+    shm_size: 512m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./browser/chromium-seccomp.json
+    networks:
+      - browser-private
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9222/json/version", "http://127.0.0.1:6081/vnc.html"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  browser-egress:
+    build:
+      context: ./browser
+      target: egress
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - browser-private
+      - browser-egress
+
+  browser-gateway:
+    build:
+      context: ./browser
+      target: gateway
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      BROWSER_VIEWER_HASH: "${BROWSER_VIEWER_HASH:-}"
+    ports:
+      - "127.0.0.1:6080:6080"
+    networks:
+      - browser-private
+      - browser-control
+    depends_on:
+      browser-desktop:
+        condition: service_healthy
+      browser-egress:
+        condition: service_started
+
+networks:
+  browser-control:
+  browser-egress:
+  browser-private:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

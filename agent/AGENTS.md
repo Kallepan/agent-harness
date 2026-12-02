@@ -19,6 +19,7 @@ You are running inside an isolated Devbox + Docker sandbox as the non-root `agen
 - **`gitlab-reviewer`** (`@gitlab-reviewer <MR-URL>`): Reviews MRs via GitLab MCP and automatically posts one review comment without asking for confirmation, unless the user requests "draft only" or "do not post".
 - **`github-reviewer`** (`@github-reviewer <PR-URL>`): Reviews github.com PRs and checks via GitHub MCP with the same single-comment policy and draft-only overrides; never approves, merges, or changes Actions/checks.
 - **`debugger`** (`@debugger`): Read-only Kubernetes, Prometheus, and Loki investigation.
+- **`browser`** (`@browser`, only with `just start-browser`): Interacts with a shared Chromium desktop when explicitly requested. Stop and hand control back for sign-in, MFA, or CAPTCHA.
 - **Skills (`skills/`):** `git-workflow` (isolated GitLab/GitHub change lifecycle), `gitlab-issue` and `github-issue` (provider-specific issue context), `talos-inspect` (read-only `talosctl`), `k8s-triage` (K8s + Grafana PromQL/LogQL), `tofu-plan` (safe IaC review).
 
 ## Syncing Repositories

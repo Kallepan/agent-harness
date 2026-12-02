@@ -20,6 +20,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
         "devbox.json",
         "agent/opencode.json",
         "agent/mcp-observability.example.json",
+        "scripts/browser-opencode.json",
+        "browser/chromium-seccomp.json",
     ],
 )
 def test_json_files_are_valid(rel_path: str) -> None:
@@ -36,6 +38,50 @@ def test_opencode_config_uses_v2_schema() -> None:
 
     for name, server in cfg["mcp"]["servers"].items():
         assert "enabled" not in server, f"MCP server '{name}' uses deprecated 'enabled' instead of 'disabled'"
+
+
+def test_browser_is_opt_in_and_only_the_browser_agent_has_mcp_access() -> None:
+    base = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
+    overlay = json.loads((REPO_ROOT / "scripts/browser-opencode.json").read_text())
+    assert "browser" not in base["mcp"]["servers"]
+    assert "browser" not in base["agents"]
+    assert not (REPO_ROOT / "agent/agents/browser.md").exists()
+    assert {"action": "browser_*", "resource": "*", "effect": "deny"} in base["permissions"]
+    assert overlay["agents"]["coordinator"]["permissions"] == [
+        {"action": "subagent", "resource": "browser", "effect": "allow"}
+    ]
+    assert overlay["mcp"]["servers"]["browser"]["url"] == "http://browser-gateway:8931/mcp"
+    assert overlay["mcp"]["servers"]["browser"]["codemode"] is False
+    agent = overlay["agents"]["browser"]
+    assert agent["mode"] == "subagent"
+    deny, *rules = agent["permissions"]
+    assert deny == {"action": "*", "resource": "*", "effect": "deny"}
+    assert {rule["action"] for rule in rules} == {
+        f"browser_browser_{name}" for name in (
+            "snapshot", "take_screenshot",
+            "navigate", "navigate_back", "click", "type", "fill_form",
+            "press_key", "select_option", "tabs",
+        )
+    }
+    assert all(rule["effect"] == "allow" for rule in rules)
+
+
+def test_browser_compose_keeps_credentials_and_private_networks_separate() -> None:
+    base = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())
+    overlay = yaml.safe_load((REPO_ROOT / "docker-compose.browser.yml").read_text())
+    assert set(base["services"]) == {"opencode-sandbox"}
+    services = overlay["services"]
+    assert services["opencode-sandbox"]["networks"] == ["default", "browser-control"]
+    assert services["browser-desktop"]["networks"] == ["browser-private"]
+    assert services["browser-gateway"]["ports"] == ["127.0.0.1:6080:6080"]
+    assert overlay["networks"]["browser-private"]["internal"] is True
+    for name in ("browser-desktop", "browser-egress", "browser-gateway"):
+        service = services[name]
+        assert service["cap_drop"] == ["ALL"]
+        assert "no-new-privileges:true" in service["security_opt"]
+        assert {"volumes", "secrets", "env_file", "privileged", "network_mode"}.isdisjoint(service)
+        if name != "browser-gateway":
+            assert "ports" not in service
 
 
 def test_kubernetes_mcp_toml_is_read_only() -> None:

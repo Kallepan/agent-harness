@@ -17,6 +17,7 @@
     { "action": "github_*", "resource": "*", "effect": "deny" },
     { "action": "grafana_*", "resource": "*", "effect": "deny" },
     { "action": "kubernetes_*", "resource": "*", "effect": "deny" },
+    { "action": "browser_*", "resource": "*", "effect": "deny" },
     { "action": "opencode_list_mcp_resources", "resource": "*", "effect": "deny" },
     { "action": "opencode_read_mcp_resource", "resource": "*", "effect": "deny" },
     { "action": "subagent", "resource": "*", "effect": "deny" }

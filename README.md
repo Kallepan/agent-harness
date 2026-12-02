@@ -68,6 +68,7 @@ uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
 - **`@gitlab-reviewer <MR-URL>`**: Diff and CI review that automatically posts one comment without asking for confirmation in chat; the multipurpose GitLab comment tool still requires tool-level approval. Add "draft only" or "do not post" to keep it in chat. No approvals, merges, or CI changes.
 - **`@github-reviewer <PR-URL>`**: GitHub diff/check review with the same single-comment policy and chat-only overrides.
 - **`@debugger <symptom>`**: Read-only infrastructure triage.
+- **`@browser <task>`**: In `just start-browser`, interact with a shared Chromium desktop you can open on your Mac. See [the browser guide](docs/browser.md).
 
 ## Git Workflow
 

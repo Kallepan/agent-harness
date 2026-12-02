@@ -23,6 +23,14 @@ start *args:
 # Alias for starting the agent in Docker
 agent *args: (start args)
 
+# Start a shared browser desktop and launch OpenCode with the browser subagent
+start-browser *args:
+    bash scripts/start_browser.sh {{args}}
+
+# Stop and remove the browser sidecars without touching OpenCode state
+stop-browser:
+    bash scripts/start_browser.sh --stop
+
 # Sync GitLab/GitHub repositories; pass --dry-run to preview targets
 sync *args:
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- uv run /home/agent/scripts/sync_repos.py {{args}}
