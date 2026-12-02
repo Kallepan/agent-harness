@@ -8,7 +8,15 @@ These instructions are for agents editing this repository from the host or CI. [
 - `docker-compose.yml`, `justfile`, and `scripts/`: mounts, host setup, launch, OAuth callback relay, and repository sync. Check both Docker and `scripts/run_local.sh` when changing shared configuration; the local launcher does not provide Docker isolation.
 - `agent/opencode.json`, `agent/agents/`, and `agent/skills/`: runtime configuration, permissions, and prompts. Use OpenCode v2 configuration syntax and preserve YAML frontmatter. `agent/kubernetes-mcp.toml` configures the read-only Kubernetes MCP server.
 - `repos.yaml` and `scripts/sync_repos.py`: repository selection and GitLab sync. Cover sync behavior with mocked tests in `tests/test_sync_repos.py`, not live GitLab calls.
-- `tests/test_harness_config.py` and `.gitlab-ci.yml`: configuration, syntax, and schema checks. Update tests and `README.md` when changing behavior or setup.
+- `tests/test_harness_config.py` and `.gitlab-ci.yml`: configuration, syntax, and schema checks. Update tests when changing behavior or setup. Update `README.md` only when existing user-facing instructions become inaccurate or a change materially affects installation, configuration, or everyday usage.
+
+## Documentation Scope
+
+- Keep `README.md` a concise entry point for setup and everyday usage, not an exhaustive reference or change log.
+- Do not add implementation details, internal refactors, minor fixes, or one-off validation results to the README.
+- Prefer updating an existing section over adding a new one. Avoid documenting defaults or details already clear from configuration files and command help.
+- Put substantial operational guides or troubleshooting material in focused `docs/` files, with a short README link only when useful.
+- Do not create a separate document for every small change. If no durable user guidance is needed, no documentation change is required.
 
 ## Safety Boundaries
 
