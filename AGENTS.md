@@ -18,10 +18,10 @@ These instructions are for agents editing this repository from the host or CI. [
 
 ## Validation
 
-Run checks from the repository root. With `uv` and Python 3.12+, the host test suite needs neither Docker nor runtime credentials:
+Run checks from the repository root. The host test suite uses `uv` and Python 3.14+ and needs neither Docker nor runtime credentials:
 
 ```sh
-uv run --no-project --with pytest --with jsonschema --with pyyaml pytest
+uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
 ```
 
 The full suite fetches the live OpenCode schema over HTTPS. If network access is unavailable, append `-k 'not test_opencode_configs_match_v2_json_schema'` and report that live schema validation was skipped.

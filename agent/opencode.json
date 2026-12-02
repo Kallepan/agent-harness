@@ -11,7 +11,8 @@
       "action": "shell",
       "resource": "*",
       "effect": "ask"
-    }
+    },
+    { "action": "shell", "resource": "command -v *", "effect": "allow" }
   ],
   "agents": {
     "coordinator": {

@@ -4,7 +4,7 @@
 
 gitlab_host: gitlab.svc.home.arpa
 
-# GitLab usernames to add after the coordinator creates a draft MR.
+# GitLab usernames to assign when the coordinator creates a draft MR.
 # Example: default_assignees: [alice, bob]
 default_assignees:
   - kajkandeepan

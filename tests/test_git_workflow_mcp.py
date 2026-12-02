@@ -74,7 +74,13 @@ const mr = {
   assert.deepEqual(await assignDefaults({ ...assign, publication: existing }), { status: "skipped" })
   assert.deepEqual(await assignDefaults({ ...assign, defaults: [] }), { status: "skipped" })
   assert.equal((await assignDefaults({ ...assign, defaults: ["@alice"] })).status, "unconfirmed")
-  assert.equal((await assignDefaults({ ...assign, readAssignees: async () => null })).status, "unconfirmed")
+  for (const omitted of [undefined, null]) {
+    assert.deepEqual(await assignDefaults({
+      ...assign, publication: existing, retry: true, readAssignees: async () => omitted,
+    }), {
+      status: "unconfirmed", reason: "GitLab MCP did not provide a complete MR assignees list; no update attempted",
+    })
+  }
   assert.equal(assignments, 0)
   assert.deepEqual(await assignDefaults(assign),
     { status: "verified", assignees: ["current-owner", "alice", "bob"] })
@@ -100,6 +106,71 @@ const mr = {
   assert.equal((await requestDefaultReviewers({ ...review, publication: existing, retry: true })).status, "verified")
   assert.equal(reviewUpdates, 1)
   assert.deepEqual(assignees, ["current-owner", "alice", "bob"])
+})().catch((error) => { console.error(error); process.exitCode = 1 })
+"""
+    result = subprocess.run(
+        ["node", "-"], input=HELPER.read_text() + cases, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node.js is required for Code Mode helper tests")
+def test_assign_on_create_without_assignees_in_mcp_response():
+    cases = r"""
+const assert = require("node:assert/strict")
+const mr = {
+  state: "opened", sourceProject: "123", targetProject: "123", source: "fix/bug", target: "trunk",
+  url: "https://gitlab.example/team/repo/-/merge_requests/12",
+}
+const submissions = []
+const request = {
+  project: "123", webProject: "https://gitlab.example/team/repo", source: mr.source, target: mr.target,
+  title: "Fix bug", defaultAssignees: ["alice", "Alice", "bob"],
+  list: async () => ({ items: [], next: null }), details: async (item) => item,
+  create: async (title, names) => { submissions.push({ title, names }); return mr },
+}
+;(async () => {
+  const verified = await publish({
+    ...request, hasAssignee: async (url, name) => url === mr.url && ["alice", "bob"].includes(name),
+  })
+  assert.deepEqual(submissions, [{ title: "Draft: Fix bug", names: ["alice", "bob"] }])
+  assert.deepEqual(verified, {
+    status: "created", url: mr.url, assignment: { status: "verified", usernames: ["alice", "bob"] },
+  })
+  const unconfirmed = await publish({
+    ...request, hasAssignee: async (_, name) => {
+      if (name === "bob") throw Error("cannot check")
+      return true
+    },
+  })
+  assert.equal(unconfirmed.status, "created")
+  assert.equal(unconfirmed.url, mr.url)
+  assert.equal(unconfirmed.assignment.status, "unconfirmed")
+  assert.deepEqual(unconfirmed.assignment.usernames, ["bob"])
+  assert.equal(submissions.length, 2)
+
+  const reused = await publish({ ...request, list: async () => ({ items: [mr], next: null }) })
+  assert.deepEqual(reused, { status: "existing", url: mr.url })
+  assert.equal(submissions.length, 2)
+
+  const unsupported = await publish({ ...request, canAssignOnCreate: false })
+  assert.equal(unsupported.status, "created")
+  assert.equal(unsupported.assignment.status, "unconfirmed")
+  assert.deepEqual(submissions[2].names, [])
+
+  let visible = false
+  let attempts = 0
+  const recovered = await publish({
+    ...request, list: async () => ({ items: visible ? [mr] : [], next: null }),
+    create: async (_, names) => {
+      assert.deepEqual(names, ["alice", "bob"])
+      attempts++
+      visible = true
+      throw Error("response lost")
+    },
+  })
+  assert.deepEqual(recovered, { status: "existing", url: mr.url })
+  assert.equal(attempts, 1)
 })().catch((error) => { console.error(error); process.exitCode = 1 })
 """
     result = subprocess.run(

@@ -33,7 +33,7 @@ sync:
 
 # Run Python unit and schema validation tests inside the container
 test *args:
-    docker compose run --rm --entrypoint "" -v "$(pwd):/home/agent/repo:ro" {{service}} devbox run --config /home/agent -- uv run --no-project --with pytest --with jsonschema --with pyyaml pytest -c /home/agent/repo/pyproject.toml -o cache_dir=/tmp/pytest_cache /home/agent/repo/tests {{args}}
+    docker compose run --rm --entrypoint "" -v "$(pwd):/home/agent/repo:ro" {{service}} devbox run --config /home/agent -- env UV_PROJECT_ENVIRONMENT=/home/agent/.venv uv run --project /home/agent/repo/scripts --locked pytest -c /home/agent/repo/scripts/pyproject.toml -o cache_dir=/tmp/pytest_cache /home/agent/repo/tests {{args}}
 
 # Run non-interactive smoke checks inside the built container
 verify:

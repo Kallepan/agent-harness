@@ -18,7 +18,7 @@ validate-harness:
       pip install --no-cache-dir -q pyyaml pytest jsonschema
 
       echo "==> Running pytest (unit, config, and OpenCode v2 JSON schema validation)"
-      pytest -v
+      pytest -c scripts/pyproject.toml tests
 
       echo "==> Checking no secret files are committed"
       for forbidden in .env kubeconfig talosconfig; do

@@ -62,6 +62,12 @@ docker compose config --quiet  # Validate Compose without printing resolved valu
 
 `just local` does **not** provide Docker isolation.
 
+To run tests on the host without Docker, use the Python project and lockfile in `scripts/`:
+
+```bash
+uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
+```
+
 ## Using the Agents
 
 - Use the default `coordinator` for repository changes, or press `Tab` to switch to `ask` for read-only Q&A.
@@ -69,6 +75,8 @@ docker compose config --quiet  # Validate Compose without printing resolved valu
 - Use `@debugger <symptom>` for read-only infrastructure triage.
 
 See the [runtime guide](agent/AGENTS.md#agents--skills) for agent roles and skills.
+
+`command -v`, Python version checks, and `python -c 'import sys; print(sys.executable)'` (also with `python3`) run without prompting where the agent's shell rules permit. Other inline Python and general script execution still require approval unless explicitly allowed, as with the trusted Git workflow helper.
 
 ## Coordinator Git Workflow
 
@@ -78,7 +86,7 @@ The workflow requires Git, Python 3.12+, and a regular original checkout. Existi
 
 ### Configuration
 
-Set `default_assignees` and `default_reviewers` at the top level of [repos.yaml](repos.yaml) to assign users and request reviews after each new draft MR is created:
+Set `default_assignees` and `default_reviewers` at the top level of [repos.yaml](repos.yaml) to assign users and request reviews for new draft MRs:
 
 ```yaml
 default_assignees:
@@ -87,7 +95,7 @@ default_reviewers:
   - bob
 ```
 
-Use usernames without `@`. An empty or omitted list skips that role. The coordinator uses the existing GitLab MCP to add and verify defaults without dropping current assignees or reviewers. Reused MRs are left unchanged unless you explicitly request an update.
+Use usernames without `@`. An empty or omitted list skips that role. The coordinator sends assignees when creating a draft through GitLab MCP, so a missing assignee field in the read response doesn't block assignment. It reports separately if it can't verify who was assigned. Reviewer defaults are applied separately. Reused MRs are left unchanged unless you explicitly request an update, and replacing either list requires reading the full current list first.
 
 Set these in `.env` or the launcher environment. In Docker, put the worktree root on the persistent `/workspace` mount, outside repository checkouts. Do not share linked worktrees between host and Docker launchers.
 

@@ -172,6 +172,19 @@ def test_coordinator_workflow_wiring() -> None:
     ).read_text()
 
 
+def test_shell_discovery_and_python_interpreter_checks_are_auto_approved() -> None:
+    config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
+    shell_rules = [rule for rule in config["permissions"] if rule["action"] == "shell"]
+    assert shell_rules[0] == {"action": "shell", "resource": "*", "effect": "ask"}
+    assert {rule["resource"] for rule in shell_rules if rule["effect"] == "allow"} == {
+        "command -v *", "python --version", "python -V", "python3 --version", "python3 -V",
+        *(
+            f"{python} -c {quote}import sys; print(sys.executable){quote}"
+            for python in ("python", "python3") for quote in ("'", '"')
+        ),
+    }
+
+
 def test_workflow_permissions_are_scoped_to_the_launcher_helper() -> None:
     config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
     agents = config["agents"]
