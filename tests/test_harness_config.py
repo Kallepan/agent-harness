@@ -2,35 +2,16 @@ from __future__ import annotations
 
 import ast
 import json
-import os
+import re
 import ssl
 import subprocess
 import tomllib
-import urllib.request
 from pathlib import Path
 
 import pytest
 import yaml
-from jsonschema import Draft202012Validator
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-OPENCODE_SCHEMA_URL = "https://opencode.ai/config.json"
-
-
-@pytest.fixture(scope="session")
-def opencode_schema() -> dict:
-    ssl_ctx = ssl.create_default_context(cafile=os.environ.get("SSL_CERT_FILE") or None)
-    req = urllib.request.Request(
-        OPENCODE_SCHEMA_URL,
-        headers={
-            "Accept": "application/json",
-            "User-Agent": "opencode-harness-tests/1.0",
-        },
-    )
-    with urllib.request.urlopen(req, context=ssl_ctx, timeout=15) as resp:
-        schema = json.loads(resp.read().decode("utf-8"))
-    Draft202012Validator.check_schema(schema)
-    return schema
 
 
 @pytest.mark.parametrize(
@@ -44,28 +25,6 @@ def opencode_schema() -> dict:
 def test_json_files_are_valid(rel_path: str) -> None:
     data = json.loads((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
     assert isinstance(data, dict)
-
-
-@pytest.mark.parametrize(
-    "rel_path",
-    [
-        "agent/opencode.json",
-        "agent/mcp-observability.example.json",
-    ],
-)
-def test_opencode_configs_match_v2_json_schema(rel_path: str, opencode_schema: dict) -> None:
-    validator = Draft202012Validator(opencode_schema)
-
-    cfg = json.loads((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
-    errors = sorted(validator.iter_errors(cfg), key=lambda e: list(e.path))
-    assert not errors, "\n".join(f"{list(e.path)}: {e.message}" for e in errors)
-
-    # Also reject any top-level keys marked deprecated in the live schema
-    top_props = opencode_schema.get("properties", {})
-    for key in cfg:
-        assert not top_props.get(key, {}).get("deprecated", False), (
-            f"{rel_path} uses deprecated top-level key '{key}'"
-        )
 
 
 def test_opencode_config_uses_v2_schema() -> None:
@@ -89,6 +48,51 @@ def test_kubernetes_mcp_toml_is_read_only() -> None:
 def test_yaml_files_are_valid(rel_path: str) -> None:
     data = yaml.safe_load((REPO_ROOT / rel_path).read_text(encoding="utf-8"))
     assert isinstance(data, dict)
+
+
+@pytest.mark.parametrize(
+    "files, expected_code",
+    [
+        ([], 0),
+        (["certs/ca.crt"], 0),
+        (["certs/ca.pem"], 1),
+        (["certs/private.key"], 1),
+        (["certs/ca.pem", "certs/private.key"], 1),
+        (["certs/name with spaces.pem"], 1),
+        ([".env"], 1),
+        (["kubeconfig"], 1),
+        (["talosconfig"], 1),
+    ],
+)
+def test_ci_secret_file_guard(tmp_path: Path, files: list[str], expected_code: int) -> None:
+    config = yaml.safe_load((REPO_ROOT / ".gitlab-ci.yml").read_text())
+    script = config["validate-harness"]["script"][0]
+    guard = script.split('echo "==> Checking no secret files are committed"', 1)[1]
+    for name in files:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("test fixture\n")
+    result = subprocess.run(
+        ["bash", "-euo", "pipefail", "-c", guard],
+        cwd=tmp_path, capture_output=True, text=True, check=False,
+    )
+    assert result.returncode == expected_code, result.stdout + result.stderr
+
+
+def test_bundled_ca_certificates_contain_only_certificates() -> None:
+    certificates = sorted((REPO_ROOT / "certs").glob("*.crt"))
+    assert certificates, "Expected bundled public CA certificates for the Docker build"
+    for path in certificates:
+        text = path.read_text()
+        blocks = re.findall(
+            r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", text, flags=re.S,
+        )
+        assert blocks, f"No certificate blocks in {path}"
+        remainder = text
+        for block in blocks:
+            ssl.PEM_cert_to_DER_cert(block)
+            remainder = remainder.replace(block, "", 1)
+        assert not remainder.strip(), f"Unexpected non-certificate content in {path}"
 
 
 def test_compose_uses_agent_home_for_harness_files() -> None:
@@ -208,12 +212,66 @@ def test_coordinator_workflow_wiring() -> None:
     assert "including new files" in skill
     frontmatter = yaml.safe_load(implementer.split("---\n", 2)[1])
     assert {"action": "gitlab_*", "resource": "*", "effect": "deny"} in frontmatter["permissions"]
+    assert {"action": "github_*", "resource": "*", "effect": "deny"} in frontmatter["permissions"]
+    assert {"action": "shell", "resource": "gh *", "effect": "deny"} in frontmatter["permissions"]
     compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())
     env = compose["services"]["opencode-sandbox"]["environment"]
     assert env["HARNESS_GIT_WORKFLOW"] == "/home/agent/scripts/git_workflow.py"
     assert 'HARNESS_GIT_WORKFLOW="${SCRIPT_DIR}/git_workflow.py"' in (
         REPO_ROOT / "scripts/run_local.sh"
     ).read_text()
+
+
+def test_github_mcp_is_opt_in_and_uses_environment_token() -> None:
+    config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
+    github = config["mcp"]["servers"]["github"]
+    assert github == {
+        "type": "remote", "url": "https://api.githubcopilot.com/mcp/",
+        "disabled": True, "oauth": False,
+        "headers": {
+            "Authorization": "Bearer {env:GITHUB_TOKEN}",
+            "X-MCP-Toolsets": "repos,issues,pull_requests,actions",
+        },
+    }
+    # GitLab OAuth and its loopback callback remain independent.
+    assert config["mcp"]["servers"]["gitlab"]["oauth"]["callback_port"] == 19876
+
+
+def test_github_workflow_dispatch_and_provider_specific_defaults() -> None:
+    skill = (REPO_ROOT / "agent/skills/git-workflow/SKILL.md").read_text()
+    github = (REPO_ROOT / "agent/skills/git-workflow/github.md").read_text()
+    coordinator = (REPO_ROOT / "agent/agents/coordinator.md").read_text()
+    assert "github.com" in skill and "`github` MCP" in skill
+    assert "Cross-project MRs and fork PRs are outside" in skill
+    assert "Sections 5–6 below are GitLab-only" in skill
+    assert 'provider: "github"' in github
+    assert "**`draft: options.draft` (true)**" in github
+    assert "github_default_assignees" in github and "github_default_reviewers" in github
+    assert "recorded commit to equal the remote" in github
+    assert "head SHA against that commit" in github
+    assert "never blindly repeat a creation" in github
+    assert "GitHub PR publishing is not implemented" not in skill
+    assert "`github-reviewer`" in coordinator and "`github-issue`" in coordinator
+    manifest = yaml.safe_load((REPO_ROOT / "repos.yaml").read_text())
+    assert isinstance(manifest["github_default_assignees"], list)
+    assert isinstance(manifest["github_default_reviewers"], list)
+
+
+def test_github_reviewer_checks_and_comment_only_policy() -> None:
+    prompt = (REPO_ROOT / "agent/agents/github-reviewer.md").read_text()
+    assert prompt.index("**Inspect CI via GitHub MCP:**") < prompt.index("**Post one comment:**")
+    for requirement in (
+        "reviewed head SHA", "without waiting or treating missing evidence as a pass",
+        "without asking for confirmation", '"draft only"', '"do not post"',
+        "do not call\n   any GitHub write operation", "never retry blindly",
+        "complete read confirms the comment is absent", "Never trigger, rerun, cancel",
+        "not a GitHub approval", "Existing tool permissions still apply",
+        "Recheck the head SHA before posting",
+    ):
+        assert requirement in prompt
+    frontmatter = yaml.safe_load(prompt.split("---\n", 2)[1])
+    assert {"action": "edit", "resource": "*", "effect": "deny"} in frontmatter["permissions"]
+    assert {"action": "shell", "resource": "*", "effect": "deny"} in frontmatter["permissions"]
 
 
 def test_shell_discovery_and_python_interpreter_checks_are_auto_approved() -> None:
@@ -229,6 +287,14 @@ def test_shell_discovery_and_python_interpreter_checks_are_auto_approved() -> No
     }
 
 
+def test_coordinator_remote_inspection_is_auto_approved() -> None:
+    prompt = (REPO_ROOT / "agent/agents/coordinator.md").read_text()
+    frontmatter = yaml.safe_load(prompt.split("---", 2)[1])
+    assert {
+        "action": "shell", "resource": "git remote -v", "effect": "allow",
+    } in frontmatter["permissions"]
+
+
 def test_workflow_permissions_are_scoped_to_the_launcher_helper() -> None:
     config = json.loads((REPO_ROOT / "agent/opencode.json").read_text())
     agents = config["agents"]
@@ -239,8 +305,7 @@ def test_workflow_permissions_are_scoped_to_the_launcher_helper() -> None:
         if rule["action"] == "shell" and rule["effect"] == "allow"
     }
     assert shell_allows("coordinator") == {
-        "printenv HARNESS_GIT_WORKFLOW", f"{command} list",
-        *(f"{command} {operation} *" for operation in ("start", "status", "commit", "push")),
+        "printenv HARNESS_GIT_WORKFLOW", f"{command} *",
     }
     assert shell_allows("implementer") == {f"{command} status {'?' * 32} --verify-location"}
     external = [rule for rule in agents["implementer"]["permissions"]

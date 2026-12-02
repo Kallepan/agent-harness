@@ -1,6 +1,6 @@
 # OpenCode Agentic Coding Harness
 
-Run **OpenCode v2** as a non-root user in **Docker + Devbox**, with isolated credentials and GitLab, Grafana, and Kubernetes MCP integrations.
+Run **OpenCode v2** as a non-root user in **Docker + Devbox**, with isolated credentials and GitLab, optional GitHub, Grafana, and Kubernetes MCP integrations.
 
 The [Dockerfile](Dockerfile) and [devbox.json](devbox.json) pin the toolchain. Docker mounts dedicated credentials and runtime config read-only—not your real SSH, Kubernetes, or Talos directories. Repositories persist in `~/.agent-sandbox/workspace`; OAuth uses host loopback only (`127.0.0.1:19876`).
 
@@ -16,9 +16,10 @@ Configure only what you need in [`.env.example`](.env.example):
 
 - **Models:** Set provider credentials or use `/connect` in OpenCode.
 - **GitLab:** Use a PAT for HTTPS Git/sync. MCP uses separate OAuth credentials persisted in the `opencode-data` volume.
+- **GitHub:** Set `GITHUB_TOKEN` and enable `mcp.servers.github` (`disabled: false`) in `agent/opencode.json` for PR workflows. The hosted MCP uses the same PAT in Docker and locally. See [`.env.example`](.env.example) for fine-grained permissions; read-only sync credentials cannot push or publish PRs.
 - **Observability:** Use a Grafana Viewer token and dedicated read-only `~/.agent-sandbox/kubeconfig` and `talosconfig` files (`chmod 600`).
 - **Git identity:** Optionally set `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, and `GIT_COMMITTER_EMAIL`; relaunch to apply. Otherwise Git defaults apply.
-- **Private CA:** Add root `.pem` or `.crt` certificates to the gitignored `certs/` directory before building.
+- **Private CA:** Public CA certificates in the tracked `certs/` directory are baked into the image's trust store. Add certificates as `.crt` files before building; never add private keys.
 
 ```bash
 just build
@@ -50,7 +51,7 @@ repos:
 ## Commands
 
 ```bash
-just test     # Container tests and live OpenCode schema validation
+just test     # Container unit and configuration tests
 just verify   # Container smoke checks, including MCP and CLI checks
 just local    # Host OpenCode with this config and .env; NO Docker isolation
 docker compose config --quiet  # Validate without printing resolved environment values
@@ -66,24 +67,27 @@ uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
 
 - **`coordinator`** (default): Repository changes. **`ask`** (`Tab`): Read-only Q&A.
 - **`@gitlab-reviewer <MR-URL>`**: Diff and CI review that automatically posts one comment without asking for confirmation. Add "draft only" or "do not post" to keep it in chat. No approvals, merges, or CI changes.
+- **`@github-reviewer <PR-URL>`**: GitHub diff/check review with the same single-comment policy and chat-only overrides.
 - **`@debugger <symptom>`**: Read-only infrastructure triage.
 
 ## Git Workflow
 
-A GitLab change request authorizes an isolated worktree/task branch, validation, commit, push, and draft MR creation (or reuse). The original checkout stays untouched. Read-only requests do not start this lifecycle; force-pushes, approvals, merges, and unrelated writes are not authorized. GitHub repositories support sync and inspection only—PR publishing is not implemented.
+A GitLab or github.com change request authorizes an isolated worktree/task branch, validation, commit, push, and draft MR/PR creation (or reuse). The verified remote selects the provider. The original checkout stays untouched. Read-only requests do not start this lifecycle; force-pushes, approvals, merges, and unrelated writes are not authorized. Fork PRs and GitHub Enterprise are not supported.
 
 Requires Git, Python 3.12+, and a regular original checkout. Hooks, signing, permissions, and branch protection still apply; worktree isolation is not an OS sandbox.
 
-Set top-level defaults in [repos.yaml](repos.yaml) using bare usernames; omitted or empty lists skip that role:
+Set provider-specific top-level defaults in [repos.yaml](repos.yaml) using bare usernames; omitted or empty lists skip that role:
 
 ```yaml
 default_assignees:
   - alice
 default_reviewers:
   - bob
+github_default_assignees: []
+github_default_reviewers: []
 ```
 
-Assignees are sent on creation; reviewers are applied separately, with verification gaps reported. Reused MRs remain unchanged unless an update is requested; list updates preserve existing users after reading the complete list.
+GitLab assignees are sent on creation; GitHub assignees and both providers' reviewers are applied separately, with verification gaps reported. Reused MRs/PRs remain unchanged unless an update is requested; list updates preserve existing users after reading the complete list.
 
 Configure workflow variables in `.env` or the launcher environment. Keep Docker worktrees on `/workspace`, outside checkouts; never share linked worktrees between host and Docker.
 
@@ -94,6 +98,6 @@ Configure workflow variables in `.env` or the launcher environment. Keep Docker 
 | `HARNESS_GIT_VALIDATION_RETRIES` | `2` additional correction attempts. |
 | `HARNESS_GIT_RETENTION` | `keep`; `cleanup-published` opts in after a confirmed MR. Cleanup refuses dirty or unpushed work, including ignored files. |
 
-**Recovery:** Keep the workflow ID. If MR creation fails after push, ask “Resume MR publication for workflow `<id>`.” The coordinator checks status and existing MRs before retrying, without reimplementing or recommitting.
+**Recovery:** Keep the workflow ID. If MR/PR creation fails after push, ask “Resume publication for workflow `<id>`.” The coordinator checks status and existing MRs/PRs before retrying, without reimplementing or recommitting.
 
 See [AGENTS.md](AGENTS.md) for maintenance/testing, the [runtime guide](agent/AGENTS.md) for workspace rules and skills, and the [workflow skill](agent/skills/git-workflow/SKILL.md) for publishing details.

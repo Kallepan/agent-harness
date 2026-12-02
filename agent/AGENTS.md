@@ -14,11 +14,12 @@ You are running inside an isolated Devbox + Docker sandbox as the non-root `agen
 
 ## Agents & Skills
 
-- **`coordinator`** (default primary agent): Runs `git-workflow` for repository changes; delegates coding to `implementer`, MR reviews to `gitlab-reviewer`, and SRE debugging to `debugger`.
+- **`coordinator`** (default primary agent): Runs `git-workflow` for repository changes; delegates coding to `implementer`, MR reviews to `gitlab-reviewer`, GitHub PR reviews to `github-reviewer`, and SRE debugging to `debugger`.
 - **`ask`** (`Tab`): Strict read-only Q&A and CLI command generator.
 - **`gitlab-reviewer`** (`@gitlab-reviewer <MR-URL>`): Reviews MRs via GitLab MCP and automatically posts one review comment without asking for confirmation, unless the user requests "draft only" or "do not post".
+- **`github-reviewer`** (`@github-reviewer <PR-URL>`): Reviews github.com PRs and checks via GitHub MCP with the same single-comment policy and draft-only overrides; never approves, merges, or changes Actions/checks.
 - **`debugger`** (`@debugger`): Read-only Kubernetes, Prometheus, and Loki investigation.
-- **Skills (`skills/`):** `git-workflow` (isolated change lifecycle), `gitlab-issue` (issue context), `talos-inspect` (read-only `talosctl`), `k8s-triage` (K8s + Grafana PromQL/LogQL), `tofu-plan` (safe IaC review).
+- **Skills (`skills/`):** `git-workflow` (isolated GitLab/GitHub change lifecycle), `gitlab-issue` and `github-issue` (provider-specific issue context), `talos-inspect` (read-only `talosctl`), `k8s-triage` (K8s + Grafana PromQL/LogQL), `tofu-plan` (safe IaC review).
 
 ## Syncing Repositories
 
@@ -29,18 +30,20 @@ uv run /home/agent/scripts/sync_repos.py
 Authenticates via `GITLAB_TOKEN` (from `.env`) or `/home/agent/.secrets/gitlab-pat` without writing tokens to `.git/config` or logs.
 Explicit `provider: github` entries sync from github.com using Git. Public repos
 need no token; private repos use `GITHUB_TOKEN`
-with Contents: read-only. GitHub PR publishing is not implemented: stop before
-starting the coordinator change lifecycle for a GitHub remote.
+with Contents: read-only for sync. GitHub change workflows additionally need
+Contents: write and enabled GitHub MCP with appropriate PR/issue scopes (see
+`.env.example`). GitHub MCP is opt-in in `agent/opencode.json` and uses the same
+`GITHUB_TOKEN`, with no token-file fallback. Never send GitHub repos to GitLab MCP.
 
-## Branch & Merge Request Conventions
+## Branch & MR/PR Conventions
 
 - Never commit directly to `main`, `master`, or release branches.
-- Only the coordinator publishes, through `git-workflow`. Use `feat/`, `fix/`, or `chore/` with a lowercase kebab-case slug. Always open new merge requests as drafts.
+- Only the coordinator publishes, through `git-workflow`. Use `feat/`, `fix/`, or `chore/` with a lowercase kebab-case slug. Always open new MRs/PRs as drafts; GitHub requires `draft: true`, not a title prefix.
 - Keep commits small, focused, and imperative; run tests and linters before proposing or pushing changes.
 
 ## Safety Rules
 
 1. **Protect secrets:** Never `cat`, echo, log, or embed `.env`, `/home/agent/.secrets/`, or `~/.ssh/` contents.
-2. **Limit external writes to the authorized scope:** A repository modification request authorizes only its guarded commit, task-branch push and MR creation. Separately, an MR review request authorizes `gitlab-reviewer` to automatically post one review comment without asking for confirmation, unless the user requests "draft only" or "do not post". This exception does not authorize approvals, merges, MR state changes, or CI mutations. Other external writes still require explicit authorization. Never approve or merge through the change workflow.
+2. **Limit external writes to the authorized scope:** A repository modification request authorizes only its guarded commit, task-branch push and draft MR/PR creation with provider-specific default assignees/reviewers. Separately, an MR/PR review request authorizes its provider's reviewer to automatically post one review comment without asking for confirmation, unless the user requests "draft only" or "do not post". This exception does not authorize approvals, merges, draft/state changes, or CI mutations. Other external writes still require explicit authorization. Never approve or merge through the change workflow.
 3. **Never mutate cluster state:** Treat Kubernetes, Prometheus, and Loki as strictly read-only.
 4. **Stay inside the assigned worktree:** Only modify repository files inside the verified task worktree. In Docker, the default is under `/workspace/.git-workflows`; the local launcher uses a separate host state directory.

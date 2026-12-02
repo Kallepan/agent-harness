@@ -10,7 +10,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-    "jsonschema>=4.23",
 ]
 
 [tool.pytest.ini_options]

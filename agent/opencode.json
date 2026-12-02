@@ -18,11 +18,7 @@
     "coordinator": {
       "permissions": [
         { "action": "shell", "resource": "printenv HARNESS_GIT_WORKFLOW", "effect": "allow" },
-        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} start *", "effect": "allow" },
-        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} list", "effect": "allow" },
-        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} status *", "effect": "allow" },
-        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} commit *", "effect": "allow" },
-        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} push *", "effect": "allow" }
+        { "action": "shell", "resource": "python3 {env:HARNESS_GIT_WORKFLOW} *", "effect": "allow" }
       ]
     },
     "implementer": {
@@ -43,6 +39,16 @@
         "oauth": {
           "scope": "mcp",
           "callback_port": 19876
+        }
+      },
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "disabled": false,
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:GITHUB_TOKEN}",
+          "X-MCP-Toolsets": "repos,issues,pull_requests,actions"
         }
       },
       "grafana": {

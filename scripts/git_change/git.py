@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from sync_repos import DEFAULT_TOKEN_PATH, build_cmd_env, read_token
+from sync_repos import DEFAULT_TOKEN_PATH, build_cmd_env, read_github_token, read_token
 
 
 BLOCKED = ("main", "master", "release", "release/*", "release-*", "releases/*")
@@ -35,17 +35,22 @@ def require(condition, message):
 
 def git(path, *args, ok=(0,), auth_url=None):
     env = {k: v for k, v in os.environ.items()
-           if k not in GIT_CONTEXT and not k.startswith(("GIT_TRACE", "GIT_CURL_VERBOSE"))}
+           if k not in GIT_CONTEXT | {"GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN"}
+           and not k.startswith(("GIT_TRACE", "GIT_CURL_VERBOSE"))}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_NO_REPLACE_OBJECTS="1")
     options = []
-    host = os.getenv("GITLAB_HOST", "")
-    if auth_url and urlsplit(auth_url).scheme == "https" and urlsplit(auth_url).netloc == host:
-        try:
-            token = read_token(DEFAULT_TOKEN_PATH)
-        except FileNotFoundError:
-            pass  # Existing Git credential helpers may provide authentication.
-        else:
-            auth_env, _ = build_cmd_env(host, token)
+    if auth_url and urlsplit(auth_url).scheme == "https":
+        host = urlsplit(auth_url).netloc.lower()
+        token, provider = "", "gitlab"
+        if host == "github.com":
+            token, provider = read_github_token(), "github"
+        elif host == os.getenv("GITLAB_HOST", "").lower():
+            try:
+                token = read_token(DEFAULT_TOKEN_PATH)
+            except FileNotFoundError:
+                pass  # Existing Git credential helpers may provide authentication.
+        if token:
+            auth_env, _ = build_cmd_env(host, token, provider)
             env.update({k: v for k, v in auth_env.items() if k.startswith("GIT_CONFIG_")})
             options = ["-c", "http.followRedirects=false"]
     result = subprocess.run(

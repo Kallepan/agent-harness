@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import subprocess
@@ -62,6 +63,84 @@ def check(run, workflow, code="pass", *paths, ok=True):
 @pytest.mark.parametrize("branch", ["feature/not-allowed", "fix/Upper", "chore/a--b", "feat/a/b", "main", "master"])
 def test_invalid_branch(sandbox, branch):
     assert "branch" in start(sandbox, branch, ok=False)["error"]
+
+
+@pytest.mark.parametrize(("url", "provider"), [
+    ("https://github.com/owner/repo.git", "github"),
+    ("https://GITHUB.COM/owner/repo.git", "github"),
+    ("https://gitlab.example/team/repo.git", "gitlab"),
+    ("https://github.com.evil.example/owner/repo.git", None),
+    ("https://other.example/owner/repo.git", None),
+    ("https://github.com:444/owner/repo.git", None),
+    ("http://github.com/owner/repo.git", None),
+    ("ssh://git@github.com/owner/repo.git", None),
+    ("git@github.com:owner/repo.git", None),
+    (None, None),
+])
+def test_workflow_git_credentials_are_provider_and_host_scoped(tmp_path, monkeypatch, url, provider):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    helper = importlib.import_module("git_change.git")
+    for key in os.environ.copy():
+        if key.startswith("GIT_CONFIG_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GITLAB_HOST", "gitlab.example")
+    monkeypatch.setenv("GITLAB_TOKEN", "gitlab-secret")
+    monkeypatch.setenv("GITHUB_TOKEN", "github-secret")
+    monkeypatch.setenv("GH_TOKEN", "unused-secret")
+    monkeypatch.setenv("GIT_DIR", "/untrusted")
+    monkeypatch.setenv("GIT_TRACE_CURL", "1")
+    monkeypatch.setenv("GIT_CURL_VERBOSE", "1")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "test.key")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "existing")
+    captured = []
+
+    def run(cmd, **kwargs):
+        captured.append((cmd, kwargs["env"]))
+        return subprocess.CompletedProcess(cmd, 0, stdout="ok\n", stderr="")
+
+    monkeypatch.setattr(helper.subprocess, "run", run)
+    assert helper.git(tmp_path, "fetch", "origin", auth_url=url) == "ok\n"
+    cmd, env = captured[0]
+    assert not {"GITHUB_TOKEN", "GH_TOKEN", "GITLAB_TOKEN", "GIT_DIR", "GIT_TRACE_CURL", "GIT_CURL_VERBOSE"} & env.keys()
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+    assert env["GIT_CONFIG_KEY_0"] == "test.key"
+    assert env["GIT_CONFIG_VALUE_0"] == "existing"
+    assert "github-secret" not in repr(cmd) and "gitlab-secret" not in repr(cmd)
+    if provider:
+        import base64
+        host, username, token = (
+            ("github.com", "x-access-token", "github-secret") if provider == "github"
+            else ("gitlab.example", "oauth2", "gitlab-secret")
+        )
+        encoded = base64.b64encode(f"{username}:{token}".encode()).decode()
+        assert env["GIT_CONFIG_COUNT"] == "2"
+        assert env["GIT_CONFIG_KEY_1"] == f"http.https://{host}/.extraHeader"
+        assert env["GIT_CONFIG_VALUE_1"] == f"Authorization: Basic {encoded}"
+        assert "http.followRedirects=false" in cmd
+    else:
+        assert env["GIT_CONFIG_COUNT"] == "1"
+        assert "http.followRedirects=false" not in cmd
+
+
+def test_workflow_github_without_token_never_uses_gitlab_credentials(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    helper = importlib.import_module("git_change.git")
+    monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+    monkeypatch.setenv("GITLAB_HOST", "github.com")
+    monkeypatch.setenv("GITLAB_TOKEN", "gitlab-secret")
+    for key in os.environ.copy():
+        if key.startswith("GIT_CONFIG_"):
+            monkeypatch.delenv(key)
+
+    def run(cmd, **kwargs):
+        assert "GIT_CONFIG_COUNT" not in kwargs["env"]
+        return subprocess.CompletedProcess(cmd, 1, stdout="github-secret", stderr="gitlab-secret")
+
+    monkeypatch.setattr(helper.subprocess, "run", run)
+    with pytest.raises(helper.WorkflowError, match="Git fetch failed") as error:
+        helper.git(tmp_path, "fetch", "origin", auth_url="https://github.com/owner/repo.git")
+    assert "secret" not in str(error.value)
 
 
 def test_latest_default_and_dirty_original_preserved(sandbox, tmp_path):

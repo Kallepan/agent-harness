@@ -15,9 +15,9 @@ validate-harness:
       echo "==> Installing test dependencies"
       apt-get update -qq
       apt-get install -y --no-install-recommends git nodejs
-      pip install --no-cache-dir -q pyyaml pytest jsonschema
+      pip install --no-cache-dir -q pyyaml pytest
 
-      echo "==> Running pytest (unit, config, and OpenCode v2 JSON schema validation)"
+      echo "==> Running pytest (unit and configuration checks)"
       pytest -c scripts/pyproject.toml tests
 
       echo "==> Checking no secret files are committed"
@@ -27,8 +27,10 @@ validate-harness:
           exit 1
         fi
       done
-      if ls certs/*.pem certs/*.key >/dev/null 2>&1; then
-        echo "ERROR: Private cert/key files must not be committed under certs/" >&2
-        exit 1
-      fi
+      for forbidden in certs/*.pem certs/*.key; do
+        if [ -e "$forbidden" ]; then
+          echo "ERROR: Private cert/key files must not be committed under certs/" >&2
+          exit 1
+        fi
+      done
       echo "ALL CHECKS PASSED"

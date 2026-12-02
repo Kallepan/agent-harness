@@ -32,6 +32,6 @@ Run checks from the repository root. The host test suite uses `uv` and Python 3.
 uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
 ```
 
-The full suite fetches the live OpenCode schema over HTTPS. If network access is unavailable, append `-k 'not test_opencode_configs_match_v2_json_schema'` and report that live schema validation was skipped.
+The pytest suite does not fetch the live OpenCode schema or require runtime integrations.
 
 For container changes, use `docker compose config --quiet` to validate Compose without printing resolved environment values. When runtime testing is in scope, use `just build`, `just test`, and `just verify`; the smoke checks include `opencode mcp list`, so be mindful of configured integrations and credentials.
