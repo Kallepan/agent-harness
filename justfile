@@ -23,10 +23,6 @@ start *args:
 # Alias for starting the agent in Docker
 agent *args: (start args)
 
-# Start OpenCode locally outside Docker using this repo's ./agent config and .env
-local *args:
-    ./scripts/run_local.sh {{args}}
-
 # Sync GitLab/GitHub repositories; pass --dry-run to preview targets
 sync *args:
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- uv run /home/agent/scripts/sync_repos.py {{args}}

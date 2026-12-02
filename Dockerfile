@@ -2,7 +2,7 @@ FROM debian:bookworm-slim
 
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000
-ARG OPENCODE_VERSION=2.4.2
+ARG OPENCODE_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/home/agent \
@@ -69,7 +69,8 @@ WORKDIR /home/agent
 RUN devbox install
 
 # Install OpenCode via the official v2 installer
-RUN curl -fsSL https://opencode.ai/v2/install | bash -s -- --version "${OPENCODE_VERSION}" --no-modify-path \
+RUN test -n "${OPENCODE_VERSION}" \
+    && (curl -fsSL https://opencode.ai/v2/install | bash -s -- --version "${OPENCODE_VERSION}" --no-modify-path) \
     && devbox run --config /home/agent -- opencode --version
 
 # Install any custom CA certificates from ./certs (*.crt / *.pem) into the system trust store.

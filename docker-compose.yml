@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
+        OPENCODE_VERSION: "${OPENCODE_VERSION:?Set OPENCODE_VERSION in .env}"
         AGENT_UID: "${AGENT_UID:-1000}"
         AGENT_GID: "${AGENT_GID:-1000}"
     image: opencode-agent-harness:latest
@@ -24,7 +25,6 @@ services:
       GRAFANA_URL: "${GRAFANA_URL:-https://grafana.svc.home.arpa}"
       OPENCODE_CONFIG_DIR: /home/agent/.config/opencode
       OPENCODE_CONFIG: /home/agent/.config/opencode/opencode.json
-      HARNESS_GIT_WORKFLOW: /home/agent/scripts/git_workflow.py
       HARNESS_GIT_WORKTREE_ROOT: "${HARNESS_GIT_WORKTREE_ROOT:-/workspace/.git-workflows}"
       SSL_CERT_FILE: /etc/ssl/certs/ca-certificates.crt
       GIT_SSL_CAINFO: /etc/ssl/certs/ca-certificates.crt
