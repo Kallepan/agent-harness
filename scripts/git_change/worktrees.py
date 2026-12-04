@@ -19,6 +19,7 @@ def outside_worktrees(repo, root):
     require(not any(root.is_relative_to(Path(line[9:]).resolve())
                     for line in registered if line.startswith("worktree ")),
             "Worktree root must be outside existing checkouts")
+    return registered
 
 
 def outside_checkout(path):
@@ -33,9 +34,13 @@ def start(root, records, args):
     common_dir = common(repo)
     require(common_dir == (repo / ".git").resolve(), "Start from the original checkout")
     branch = args.branch
-    require(len(branch) <= 80 and BRANCH.fullmatch(branch),
-            "Expected a feat/, fix/, or chore/ kebab-case branch (max 80 characters)")
+    if not args.existing_branch:
+        require(len(branch) <= 80 and BRANCH.fullmatch(branch),
+                "Expected a feat/, fix/, or chore/ kebab-case branch (max 80 characters)")
     valid_ref(repo, branch)
+    branch_ref = REF + branch
+    parts = branch.split("/")
+    ancestors = {REF + "/".join(parts[:i]) for i in range(1, len(parts))}
     key = hashlib.sha256(os.fsencode(common_dir)).hexdigest()[:20]
     workflow_id = uuid4().hex
     path = records / f"{workflow_id}.json"
@@ -43,42 +48,65 @@ def start(root, records, args):
     with locked(records / f"start-{key}.lock"):
         require(not os.path.lexists(worktree) and worktree.resolve() == worktree,
                 "Worktree path already exists or traverses a symlink")
-        outside_worktrees(repo, worktree)
+        registered = outside_worktrees(repo, worktree)
         remote = args.remote
         url = remote_url(repo, remote)
         default = default_branch(repo, remote, url)
         base = args.base or default
         valid_ref(repo, base)
         protection(branch, default, base)
-        local = output(repo, "for-each-ref", "--format=%(refname)", "refs/heads").splitlines()
-        require(not any(ref == REF + branch or ref.startswith(REF + branch + "/")
-                        or (REF + branch).startswith(ref + "/") for ref in local),
-                "Local task branch collision")
-        namespace = REF + branch.split("/")[0]
-        remote_refs = refs(repo, remote, url, namespace, REF + branch, REF + branch + "/*", REF + base)
-        require(not any(name in {namespace, REF + branch} or name.startswith(REF + branch + "/")
-                        for name in remote_refs), "Remote task branch collision")
-        require(REF + base in remote_refs, "Remote base branch not found")
+        base_ref = REF + base
+        local = set(output(repo, "for-each-ref", "--format=%(refname)", "refs/heads").splitlines())
+        remote_refs = refs(repo, remote, url, *sorted(ancestors), branch_ref, branch_ref + "/*", base_ref)
+        for location, names in (("Local", local), ("Remote", remote_refs)):
+            namespace_conflict = not ancestors.isdisjoint(names) or any(ref.startswith(branch_ref + "/") for ref in names)
+            exact_conflict = not args.existing_branch and branch_ref in names
+            require(not (namespace_conflict or exact_conflict), f"{location} task branch collision")
+        require(base_ref in remote_refs, "Remote base branch not found")
+        remote_sha = remote_refs.get(branch_ref)
+        local_sha = output(repo, "rev-parse", "--verify", branch_ref) if branch_ref in local else None
+        if args.existing_branch:
+            require(local_sha or remote_sha, "Existing task branch not found locally or on the selected remote")
+            require(f"branch {branch_ref}" not in registered, "Task branch is already checked out in a worktree")
+            require(not (local_sha and remote_sha) or local_sha == remote_sha,
+                    "Local and remote task branches have different commits; reconcile them before starting")
         temp_ref = f"refs/git-workflow/{workflow_id}"
-        git(repo, "fetch", "--no-tags", "--no-prune", "--no-prune-tags", "--no-recurse-submodules", "--no-auto-maintenance",
-            "--no-write-fetch-head", "--refmap=", "--", remote, f"{REF + base}:{temp_ref}", auth_url=url)
+        base_temp = f"{temp_ref}/base"
+        branch_temp = f"{temp_ref}/branch"
+        fetches = {base_ref: base_temp}
+        if remote_sha:
+            fetches[branch_ref] = branch_temp
+        git(repo, "fetch", "--atomic", "--no-tags", "--no-prune", "--no-prune-tags", "--no-recurse-submodules",
+            "--no-auto-maintenance", "--no-write-fetch-head", "--refmap=", "--", remote,
+            *(f"{source}:{dest}" for source, dest in fetches.items()), auth_url=url)
         try:
-            base_sha = output(repo, "rev-parse", "--verify", f"{temp_ref}^{{commit}}")
+            base_sha = output(repo, "rev-parse", "--verify", f"{base_temp}^{{commit}}")
+            if remote_sha:
+                require(output(repo, "rev-parse", "--verify", f"{branch_temp}^{{commit}}") == remote_sha,
+                        "Remote task branch changed during start")
+            start_sha = local_sha or remote_sha or base_sha
             state = {
                 "workflow_id": workflow_id, "repository": str(repo), "remote": remote,
                 "base_branch": base, "default_branch": default, "task_branch": branch,
-                "worktree": str(worktree), "base_sha": base_sha, "phase": "starting",
+                "worktree": str(worktree), "base_sha": base_sha, "start_sha": start_sha,
+                "existing_branch": args.existing_branch, "remote_start_sha": remote_sha, "phase": "starting",
                 "project_hint": project_hint(url),
                 "remote_fingerprint": hashlib.sha256(os.fsencode(url)).hexdigest(),
             }
             save(path, state)
             worktree.parent.mkdir(parents=True, exist_ok=True)
-            git(repo, "worktree", "add", "--no-track", "-b", branch, str(worktree), base_sha)
+            if local_sha:
+                git(repo, "worktree", "add", "--", str(worktree), branch)
+            else:
+                git(repo, "worktree", "add", "--no-track", "-b", branch, "--", str(worktree), start_sha)
+            require(identity(state)[3] == start_sha,
+                    "Task branch changed during start")
             state["phase"] = "active"
             save(path, state)
             return state
         finally:
-            git(repo, "update-ref", "-d", temp_ref)
+            for dest in fetches.values():
+                git(repo, "update-ref", "-d", dest)
 
 
 def cleanup(repo, tree, head, state):

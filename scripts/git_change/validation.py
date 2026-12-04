@@ -33,7 +33,7 @@ def matches_validation(tree, validation):
 
 
 def validate(path, state, tree, head, args):
-    require(head == state["base_sha"] and "commit_sha" not in state, "Workflow already has a commit")
+    require(head == state["start_sha"] and "commit_sha" not in state, "Workflow already has a commit")
     state.pop("validation", None)
     state.pop("pending_commit", None)
     save(path, state)

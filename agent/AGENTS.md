@@ -39,7 +39,7 @@ Contents: write and enabled GitHub MCP with appropriate PR/issue scopes (see
 ## Branch & MR/PR Conventions
 
 - Never commit directly to `main`, `master`, or release branches.
-- Only the coordinator publishes, through `git-workflow`. Use `feat/`, `fix/`, or `chore/` with a lowercase kebab-case slug. Always open new MRs/PRs as drafts; GitHub requires `draft: true`, not a title prefix.
+- Only the coordinator publishes, through `git-workflow`. Use `feat/`, `fix/`, or `chore/` with a lowercase kebab-case slug for new branches. When the user explicitly requests an existing branch, keep its name. Always open new MRs/PRs as drafts; GitHub requires `draft: true`, not a title prefix.
 - Keep commits small, focused, and imperative; run tests and linters before proposing or pushing changes.
 
 ## Safety Rules

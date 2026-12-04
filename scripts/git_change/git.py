@@ -146,8 +146,12 @@ def protection(branch, default, base):
 def identity(state):
     repo, tree = Path(state["repository"]), Path(state["worktree"])
     branch = state["task_branch"]
-    # Keep old feature/ workflow records resumable without renaming branches.
-    require(BRANCH.fullmatch(branch.replace("feature/", "feat/", 1)) and top(tree) == tree and tree != repo
+    if state.get("existing_branch"):
+        valid_ref(repo, branch)
+    else:
+        # Keep old feature/ workflow records resumable without renaming branches.
+        require(BRANCH.fullmatch(branch.replace("feature/", "feat/", 1)), "Invalid workflow branch")
+    require(top(tree) == tree and tree != repo
             and common(tree) == common(repo) == (repo / ".git").resolve(),
             "Worktree does not match workflow repository")
     entries = git(repo, "worktree", "list", "--porcelain", "-z").split("\0\0")

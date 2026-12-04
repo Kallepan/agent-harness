@@ -194,6 +194,124 @@ def test_collisions(sandbox):
     assert run("list")["workflows"][0]["workflow_id"] == task["workflow_id"]
 
 
+def test_continue_remote_branch(sandbox, tmp_path):
+    repo, remote, root, run = sandbox
+    branch = "team/cache/FollowUp"
+    base = git(repo, "rev-parse", "HEAD")
+    git(repo, "push", "origin", "trunk:stable")
+    other = tmp_path / "other"
+    git(tmp_path, "clone", str(remote), str(other))
+    git(other, "switch", "-c", branch)
+    (other / "app.txt").write_text("existing change\n")
+    git(other, "add", "app.txt")
+    git(other, "-c", "user.name=Other", "-c", "user.email=other@example.invalid",
+        "commit", "-m", "existing change")
+    git(other, "push", "origin", branch)
+    starting_tip = git(other, "rev-parse", "HEAD")
+
+    task = run("start", "--repo", repo, "--branch", branch, "--existing-branch", "--base", "stable")
+    workflow = task["workflow_id"]
+    tree = Path(task["worktree"])
+    assert task["existing_branch"] and task["base_branch"] == "stable"
+    assert task["base_sha"] == base
+    assert task["start_sha"] == task["remote_start_sha"] == starting_tip
+    assert (tree / "app.txt").read_text() == "existing change\n"
+    assert run("status", workflow, "--verify-location", cwd=tree)["head_sha"] == starting_tip
+
+    record = root / "records" / f"{workflow}.json"
+    state = json.loads(record.read_text())
+    record.write_text(json.dumps({**state, "phase": "starting"}))
+    assert run("status", workflow)["phase"] == "active"
+    (tree / "app.txt").write_text("follow-up change\n")
+    check(run, workflow)
+    commit = run("commit", workflow, "--message", "fix: follow up on cache")["commit_sha"]
+    state = json.loads(record.read_text())
+    del state["commit_sha"]
+    record.write_text(json.dumps(state))
+    assert run("status", workflow)["commit_sha"] == commit
+    assert git(tree, "rev-parse", "HEAD^") == starting_tip
+    assert "unpushed" in run("cleanup", workflow, ok=False)["error"]
+    assert run("push", workflow)["pushed_sha"] == commit
+    assert run("push", workflow)["pushed_sha"] == commit
+    status = run("status", workflow, "--remote-check")
+    assert status["remote_sha"] == commit and status["target_exists"]
+    assert git(repo, "branch", "--show-current") == "trunk"
+    assert git(repo, "status", "--porcelain") == ""
+    assert run("cleanup", workflow)["phase"] == "cleaned"
+    assert git(repo, "rev-parse", f"refs/heads/{branch}") == commit
+
+
+@pytest.mark.parametrize("published", [False, True])
+def test_continue_existing_local_branch(sandbox, published):
+    repo, remote, _, run = sandbox
+    branch = "feature/FollowUp"
+    git(repo, "switch", "-c", branch)
+    git(repo, "commit", "--allow-empty", "-m", "existing change")
+    tip = git(repo, "rev-parse", "HEAD")
+    if published:
+        git(repo, "push", "origin", branch)
+    git(repo, "switch", "trunk")
+
+    task = run("start", "--repo", repo, "--branch", branch, "--existing-branch")
+    workflow = task["workflow_id"]
+    assert task["start_sha"] == tip
+    assert task["remote_start_sha"] == (tip if published else None)
+    tree = Path(task["worktree"])
+    if not published:
+        assert "unpushed" in run("cleanup", workflow, ok=False)["error"]
+    (tree / "app.txt").write_text("follow-up change\n")
+    check(run, workflow)
+    commit = run("commit", workflow, "--message", "chore: continue branch")["commit_sha"]
+    assert run("push", workflow)["pushed_sha"] == commit
+    assert git(remote, "rev-parse", f"refs/heads/{branch}^") == tip
+
+
+def test_existing_branch_blockers(sandbox):
+    repo, _, _, run = sandbox
+
+    def rejected(branch, *options):
+        return run("start", "--repo", repo, "--branch", branch, "--existing-branch", *options, ok=False)["error"]
+
+    assert "not found" in rejected("missing")
+    git(repo, "push", "origin", "trunk:stable", "trunk:main", "trunk:release/1.0")
+    for protected in ("trunk", "main", "release/1.0"):
+        assert "protected" in rejected(protected)
+    assert "protected" in rejected("stable", "--base", "stable")
+    git(repo, "switch", "-c", "follow-up")
+    assert "already checked out" in rejected("follow-up")
+    git(repo, "push", "origin", "follow-up")
+    git(repo, "commit", "--allow-empty", "-m", "local change")
+    tip = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "trunk")
+    assert "different commits" in rejected("follow-up")
+    assert git(repo, "rev-parse", "follow-up") == tip
+    assert run("list")["workflows"] == []
+
+
+@pytest.mark.parametrize("remote_change", ["advance", "delete"])
+@pytest.mark.parametrize("operation", ["commit", "push"])
+def test_existing_branch_remote_changes_block_publication(sandbox, operation, remote_change):
+    repo, remote, _, run = sandbox
+    branch = "follow-up"
+    git(repo, "push", "origin", f"trunk:{branch}")
+    task = run("start", "--repo", repo, "--branch", branch, "--existing-branch")
+    workflow = task["workflow_id"]
+    (Path(task["worktree"]) / "app.txt").write_text("follow-up change\n")
+    check(run, workflow)
+    message = ("--message", "fix: follow up")
+    if operation == "push":
+        run("commit", workflow, *message)
+    if remote_change == "advance":
+        git(repo, "commit", "--allow-empty", "-m", "concurrent change")
+        git(repo, "push", "origin", f"trunk:{branch}")
+    else:
+        git(repo, "push", "origin", "--delete", branch)
+    before = git(remote, "for-each-ref", "--format=%(refname) %(objectname)")
+    error = run(operation, workflow, *(message if operation == "commit" else ()), ok=False)["error"]
+    assert "Remote task branch" in error
+    assert git(remote, "for-each-ref", "--format=%(refname) %(objectname)") == before
+
+
 def test_concurrent_isolation(sandbox):
     with ThreadPoolExecutor(max_workers=2) as pool:
         one, two = pool.map(lambda branch: start(sandbox, branch), ["fix/one", "fix/two"])
@@ -327,6 +445,8 @@ def test_interrupted_commit(sandbox):
     record = root / "records" / f"{workflow}.json"
     state = json.loads(record.read_text())
     del state["commit_sha"]  # Simulate termination just after Git committed.
+    for added in ("start_sha", "existing_branch", "remote_start_sha"):
+        del state[added]  # A workflow record written before existing branch support.
     record.write_text(json.dumps(state))
     assert run("status", workflow)["commit_sha"] == commit
     git(remote, "branch", task["task_branch"], "trunk")

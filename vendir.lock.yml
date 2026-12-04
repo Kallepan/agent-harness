@@ -1,0 +1,5 @@
+apiVersion: vendir.k14s.io/v1alpha1
+directories:
+- contents: null
+  path: agent/skills/vendor
+kind: LockConfig

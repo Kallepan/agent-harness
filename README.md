@@ -23,7 +23,8 @@ Configure `.env` using [`.env.example`](.env.example) as a reference. Keep `OPEN
 
 ```bash
 just build
-just sync     # Clone/fetch configured repositories and fast-forward local main
+just sync-repos # Clone/fetch configured repositories and fast-forward local main
+just sync-skills # Fetch remote skills using vendir configuration
 just agent
 ```
 
@@ -44,9 +45,28 @@ repos:
 ```
 
 - Sync creates or fast-forwards local `main` from `origin/main` without switching branches. Diverged, dirty checked-out, or elsewhere-checked-out `main` branches are skipped. Set top-level `sync_main: false` to fetch only.
-- `just sync --dry-run` previews targets without repository API calls. Overlapping paths and mismatched HTTPS origins are rejected; use distinct names across providers. Top-level `exclude` is GitLab-only.
+- `just sync-repos --dry-run` previews targets without repository API calls. Overlapping paths and mismatched HTTPS origins are rejected; use distinct names across providers. Top-level `exclude` is GitLab-only.
 - GitHub supports explicit `owner/repo` entries on `github.com`, not wildcards or Enterprise. Public repos need no credentials; private repos need `GITHUB_TOKEN` with **Contents: read-only**. Tokens stay out of URLs and Git config. GitHub-only manifests need no GitLab configuration or `glab`.
 - Host sync: `uv run scripts/sync_repos.py --config repos.yaml --workspace <directory>` (export credentials first).
+
+### Skill Sync
+
+Add entries under `contents` in [vendir.yml](vendir.yml). Each entry maps one Git directory to an OpenCode skill ID:
+
+```yaml
+- path: team-review
+  git:
+    url: https://github.com/example/team-skills.git
+    ref: v1.2.0
+    skipInitSubmodules: true
+  newRootPath: skills/team-review
+  includePaths:
+    - skills/team-review/**/*
+```
+
+Run `just sync-skills` on the host with `uv`, Python 3.14+, and [vendir](https://carvel.dev/vendir/) on `PATH` (the harness pins it in `devbox.json`). Git uses host authentication for private sources; keep credentials out of URLs and the manifest. Each selected directory must contain a `SKILL.md` with a description, and its supporting files are imported alongside it. If license notices live outside `newRootPath`, add a Git entry at `_licenses/<source>` using `includePaths` for those files.
+
+Review and commit `vendir.lock.yml` and the generated `agent/skills/vendor/` files together for sources that can be redistributed here. The harness loads the synced skills on launch. Use `just sync-skills --locked` to restore the recorded revisions, or remove a manifest entry and run `just sync-skills` to remove its files.
 
 ## Commands
 
@@ -73,6 +93,8 @@ uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
 ## Git Workflow
 
 A GitLab or github.com change request authorizes an isolated worktree/task branch, validation, commit, push, and draft MR/PR creation (or reuse). The verified remote selects the provider. The original checkout stays untouched. Read-only requests do not start this lifecycle; force-pushes, approvals, merges, and unrelated writes are not authorized. Fork PRs and GitHub Enterprise are not supported.
+
+To continue an existing branch, say “Implement this on the existing branch `team/cache-update`.” The coordinator starts at that branch’s current commit, pushes to the same branch, and uses an existing same-repository MR/PR’s target when there’s a single match and you haven’t specified a target. The branch must not already be checked out, and its local and remote tips must agree if both exist.
 
 Requires Git, Python 3.12+, and a regular original checkout. Hooks, signing, permissions, and branch protection still apply; worktree isolation is not an OS sandbox.
 

@@ -155,6 +155,16 @@ def test_compose_uses_agent_home_for_harness_files() -> None:
     assert service["working_dir"] == "/workspace"
 
 
+def test_dockerhub_token_is_optional_runtime_configuration() -> None:
+    example = (REPO_ROOT / ".env.example").read_text()
+    assert "DOCKERHUB_TOKEN=" in example.splitlines()
+
+    compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())
+    service = compose["services"]["opencode-sandbox"]
+    assert {"path": ".env", "required": False} in service["env_file"]
+    assert "DOCKERHUB_TOKEN" not in service["build"]["args"]
+
+
 def test_opencode_version_is_supplied_from_env() -> None:
     compose = yaml.safe_load((REPO_ROOT / "docker-compose.yml").read_text())
     args = compose["services"]["opencode-sandbox"]["build"]["args"]

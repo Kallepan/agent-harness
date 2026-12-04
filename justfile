@@ -32,8 +32,12 @@ stop-browser:
     bash scripts/start_browser.sh --stop
 
 # Sync GitLab/GitHub repositories; pass --dry-run to preview targets
-sync *args:
+sync-repos *args:
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- uv run /home/agent/scripts/sync_repos.py {{args}}
+
+# Sync skills on the host; pass --locked to replay vendir.lock.yml
+sync-skills *args:
+    uv run --project scripts --locked python scripts/sync_skills.py {{args}}
 
 # Run Python unit and configuration tests inside the container
 test *args:
@@ -46,7 +50,7 @@ verify:
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode debug config
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- opencode mcp list
     docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- python3 -c "import ast, glob; [ast.parse(open(f).read()) for f in glob.glob('/home/agent/scripts/*.py')]"
-    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- bash -ec 'CHECKPOINT_DISABLE=1 terraform version; terragrunt --version; tflint --version; helm version --short'
+    docker compose run --rm --entrypoint "" {{service}} devbox run --config /home/agent -- bash -ec 'CHECKPOINT_DISABLE=1 terraform version; terragrunt --version; tflint --version; helm version --short; vendir version'
 
 # Validate docker-compose.yml configuration
 config:

@@ -11,6 +11,10 @@ talosconfig*
 # Devbox local state
 .devbox/
 
+# Skill sync staging and process lock
+/.skills-sync-*/
+/.skills-sync.lock
+
 # Python artifacts
 __pycache__/
 *.py[cod]

@@ -24,10 +24,10 @@ def task(args, path, state):
     remote = state["remote"]
     branch_ref = REF + branch
     if state["phase"] == "starting":
-        require(head == state["base_sha"], "Interrupted start requires manual inspection")
+        require(head == state["start_sha"], "Interrupted start requires manual inspection")
         state["phase"] = "active"
         save(path, state)
-    if "pending_commit" in state and "commit_sha" not in state and head != state["base_sha"]:
+    if "pending_commit" in state and "commit_sha" not in state and head != state["start_sha"]:
         verify_commit(tree, head, state)
         state["commit_sha"] = head
         save(path, state)
@@ -60,9 +60,11 @@ def main():
     parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--root", default=os.getenv("HARNESS_GIT_WORKTREE_ROOT", "/workspace/.git-workflows"))
     commands = parser.add_subparsers(dest="operation", required=True, parser_class=Parser)
-    cmd = commands.add_parser("start")
+    cmd = commands.add_parser("start", allow_abbrev=False)
     cmd.add_argument("--repo", required=True)
     cmd.add_argument("--branch", required=True)
+    cmd.add_argument("--existing-branch", action="store_true",
+                     help="Continue the named local or remote task branch")
     cmd.add_argument("--remote", default=os.getenv("HARNESS_GIT_REMOTE", "origin"))
     cmd.add_argument("--base")
     commands.add_parser("list")
@@ -105,6 +107,7 @@ def main():
 def read_record(path, workflow_id):
     state = json.loads(path.read_text())
     require(state["workflow_id"] == workflow_id, "Workflow record identity mismatch")
+    state.setdefault("start_sha", state["base_sha"])
     return state
 
 
