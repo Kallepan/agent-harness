@@ -1,0 +1,24 @@
+services:
+  opencode-sandbox:
+    # Keep publisher tokens and other service credentials out of the coordinator.
+    env_file: !reset []
+    environment:
+      HARNESS_TASK_CONTROL: "1"
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+      OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
+    volumes: !override
+      - "${HOME}/.agent-sandbox/workspace:/workspace:ro"
+      - "./scripts/tasks-opencode.json:/home/agent/.config/opencode/opencode.json:ro"
+      - "./agent/AGENTS.md:/home/agent/.config/opencode/AGENTS.md:ro"
+      - "./agent/agents:/home/agent/.config/opencode/agents:ro"
+      - "./agent/skills:/home/agent/.config/opencode/skills:ro"
+      - "./scripts:/home/agent/scripts:ro"
+      - "./repos.yaml:/home/agent/repos.yaml:ro"
+      - "task-coordinator-data:/home/agent/.local/share/opencode"
+      - "task-coordinator-state:/home/agent/.local/state/opencode"
+
+volumes:
+  task-coordinator-data:
+  task-coordinator-state:

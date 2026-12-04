@@ -18,7 +18,11 @@ build:
 
 # Start OpenCode interactively inside the isolated Docker + Devbox sandbox
 start *args:
-    docker compose run --rm --service-ports {{service}} {{args}}
+    if docker compose config --environment | grep -E '^HARNESS_TASK_MODEL=.' >/dev/null; then \
+        uv run --project scripts --locked python scripts/start_agent.py {{args}}; \
+    else \
+        docker compose run --rm --service-ports {{service}} {{args}}; \
+    fi
 
 # Alias for starting the agent in Docker
 agent *args: (start args)

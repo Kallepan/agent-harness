@@ -2,7 +2,6 @@ FROM debian:bookworm-slim
 
 ARG AGENT_UID=1000
 ARG AGENT_GID=1000
-ARG OPENCODE_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive \
     HOME=/home/agent \
@@ -64,11 +63,12 @@ USER agent
 RUN curl -fsSL https://nixos.org/nix/install | sh -s -- --no-daemon
 
 # Pre-initialize the Devbox environment in the agent's home directory
-COPY --chown=agent:agent devbox.json /home/agent/devbox.json
+COPY --chown=agent:agent devbox.json devbox.lock /home/agent/
 WORKDIR /home/agent
 RUN devbox install
 
 # Install OpenCode via the official v2 installer
+ARG OPENCODE_VERSION
 RUN test -n "${OPENCODE_VERSION}" \
     && (curl -fsSL https://opencode.ai/v2/install | bash -s -- --version "${OPENCODE_VERSION}" --no-modify-path) \
     && devbox run --config /home/agent -- opencode --version

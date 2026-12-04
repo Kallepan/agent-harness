@@ -2,6 +2,8 @@
 
 You are running inside an isolated Devbox + Docker sandbox as the non-root `agent` user.
 
+When `task_start` is available, the coordinator uses a separate task container through the `git-workflow` skill. In that session the synced workspace is read-only and the coordinator reviews candidate diffs and validation results through the task tools.
+
 ## Workspace Layout
 
 - `/workspace/<repo-name>` — Cloned Git repositories (read-write, persisted on host at `~/.agent-sandbox/workspace`).

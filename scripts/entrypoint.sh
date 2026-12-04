@@ -7,6 +7,24 @@ if [[ -n ${HARNESS_BROWSER_CONFIG:-} ]]; then
     set -- --standalone "$@"
 fi
 
+if [[ ${HARNESS_TASK_CONTROL:-} == 1 ]]; then
+    python3 - <<'PY'
+import socket
+import time
+
+for _ in range(120):
+    try:
+        with socket.create_connection(("127.0.0.1", 19878), timeout=1):
+            break
+    except OSError:
+        time.sleep(0.25)
+else:
+    raise SystemExit("The host task runner did not connect")
+PY
+    cd /workspace
+    set -- --standalone "$@"
+fi
+
 # Relay container eth0:19877 -> loopback 127.0.0.1:19876 so host-forwarded
 # OAuth callbacks (Docker `-p 127.0.0.1:19876:19877`) reach OpenCode's
 # loopback-only OAuth callback listener without using `network_mode: host`.

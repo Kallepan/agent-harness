@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "coordinator",
+  "tool_output": {"max_bytes": 262144},
+  "mcp": {
+    "servers": {
+      "task": {
+        "type": "local",
+        "command": ["python3", "/home/agent/scripts/task_control.py", "mcp"],
+        "disabled": false,
+        "codemode": false,
+        "protocol": "legacy"
+      }
+    }
+  },
+  "permissions": [
+    {"action": "shell", "resource": "*", "effect": "ask"},
+    {"action": "edit", "resource": "*", "effect": "deny"},
+    {"action": "subagent", "resource": "*", "effect": "deny"},
+    {"action": "task_*", "resource": "*", "effect": "deny"}
+  ],
+  "agents": {
+    "coordinator": {
+      "permissions": [
+        {"action": "subagent", "resource": "implementer", "effect": "deny"},
+        {"action": "task_*", "resource": "*", "effect": "allow"}
+      ]
+    }
+  }
+}

@@ -92,6 +92,10 @@ uv run --project scripts --locked pytest -c scripts/pyproject.toml tests
 
 ## Git Workflow
 
+A pilot runs implementation in a separate container. Set `HARNESS_TASK_MODEL` and `OPENAI_API_KEY` in `.env`, then run `just agent` as usual (requires host `uv`). Ask the coordinator for a change; it starts the task automatically. The pilot supports one manifest repository, a new branch from the remote default branch, and draft GitHub/GitLab publication. Tests run offline, so dependencies must already be available.
+
+Store pilot-only publishing tokens in `~/.agent-sandbox/publisher/github-token` or `~/.agent-sandbox/publisher/gitlab-token` (`chmod 600`). Scope them to the intended repositories. GitHub needs Contents and Pull requests write, plus Issues write for assignees; GitLab needs API access and task-branch push permission. The pilot uses separate OpenCode state. Use the standard session with `HARNESS_TASK_MODEL` unset for existing worktrees, review, or observability commands.
+
 A GitLab or github.com change request authorizes an isolated worktree/task branch, validation, commit, push, and draft MR/PR creation (or reuse). The verified remote selects the provider. The original checkout stays untouched. Read-only requests do not start this lifecycle; force-pushes, approvals, merges, and unrelated writes are not authorized. Fork PRs and GitHub Enterprise are not supported.
 
 To continue an existing branch, say “Implement this on the existing branch `team/cache-update`.” The coordinator starts at that branch’s current commit, pushes to the same branch, and uses an existing same-repository MR/PR’s target when there’s a single match and you haven’t specified a target. The branch must not already be checked out, and its local and remote tips must agree if both exist.

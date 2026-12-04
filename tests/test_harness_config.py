@@ -21,6 +21,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
         "agent/opencode.json",
         "agent/mcp-observability.example.json",
         "scripts/browser-opencode.json",
+        "scripts/tasks-opencode.json",
         "browser/chromium-seccomp.json",
     ],
 )
@@ -64,6 +65,25 @@ def test_browser_is_opt_in_and_only_the_browser_agent_has_mcp_access() -> None:
         )
     }
     assert all(rule["effect"] == "allow" for rule in rules)
+
+
+def test_task_coordinator_only_exposes_task_mcp() -> None:
+    config = json.loads((REPO_ROOT / "scripts/tasks-opencode.json").read_text())
+    assert set(config["mcp"]["servers"]) == {"task"}
+    assert config["mcp"]["servers"]["task"]["command"] == ["python3", "/home/agent/scripts/task_control.py", "mcp"]
+    assert {"action": "task_*", "resource": "*", "effect": "deny"} in config["permissions"]
+    assert {"action": "task_*", "resource": "*", "effect": "allow"} in config["agents"]["coordinator"]["permissions"]
+    # yaml.compose retains the Compose-specific !reset/!override nodes without
+    # requiring Docker or loading the operator's .env in host tests.
+    compose = yaml.compose((REPO_ROOT / "docker-compose.tasks.yml").read_text())
+    services = dict((key.value, value) for key, value in compose.value)["services"]
+    service = dict((key.value, value) for key, value in services.value[0][1].value)
+    assert service["env_file"].tag == "!reset" and not service["env_file"].value
+    volumes = [node.value for node in service["volumes"].value]
+    assert service["volumes"].tag == "!override"
+    assert "${HOME}/.agent-sandbox/workspace:/workspace:ro" in volumes
+    assert all(not any(credential in volume for credential in (".secrets", "kubeconfig", "talosconfig", "docker.sock"))
+               for volume in volumes)
 
 
 def test_browser_compose_keeps_credentials_and_private_networks_separate() -> None:
@@ -175,6 +195,20 @@ def test_opencode_version_is_supplied_from_env() -> None:
     assert re.search(r"^ARG OPENCODE_VERSION$", dockerfile, re.M)
     assert 'test -n "${OPENCODE_VERSION}"' in dockerfile
     assert '--version "${OPENCODE_VERSION}"' in dockerfile
+
+
+def test_docker_build_installs_locked_devbox_packages_before_opencode() -> None:
+    manifest = json.loads((REPO_ROOT / "devbox.json").read_text())
+    lockfile = json.loads((REPO_ROOT / "devbox.lock").read_text())
+    assert set(lockfile["packages"]) == set(manifest["packages"])
+    for package in lockfile["packages"].values():
+        assert {"aarch64-linux", "x86_64-linux"} <= package["systems"].keys()
+
+    instructions = (REPO_ROOT / "Dockerfile").read_text().splitlines()
+    copy = instructions.index("COPY --chown=agent:agent devbox.json devbox.lock /home/agent/")
+    install = instructions.index("RUN devbox install")
+    opencode_version = instructions.index("ARG OPENCODE_VERSION")
+    assert copy < install < opencode_version
 
 
 def test_agent_and_skill_frontmatter() -> None:
